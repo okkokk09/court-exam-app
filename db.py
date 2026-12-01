@@ -151,6 +151,22 @@ def init_db():
         cursor.execute("ALTER TABLE user_bookmarks_new RENAME TO user_bookmarks")
         conn.commit()
     
+    # 5. Subjective exam sessions table (อัตนัย 100 คะแนน)
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS subjective_exam_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT DEFAULT 'เฟิส',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        mode TEXT DEFAULT 'mock_5_100',
+        total_questions INTEGER DEFAULT 5,
+        score REAL DEFAULT 0.0,
+        max_score REAL DEFAULT 100.0,
+        percentage REAL DEFAULT 0.0,
+        time_spent_seconds INTEGER DEFAULT 0,
+        details_json TEXT DEFAULT '[]'
+    )
+    ''')
+
     # Migrate legacy 'User 1' -> 'เฟิส' and 'User 2' -> 'ก้อง'
     try:
         cursor.execute("UPDATE exam_sessions SET username = 'เฟิส' WHERE username = 'User 1'")
@@ -786,15 +802,87 @@ def reset_all_statistics(username=None):
         cursor.execute('DELETE FROM exam_sessions WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
         cursor.execute('DELETE FROM question_stats WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
         cursor.execute('DELETE FROM user_bookmarks WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
+        cursor.execute('DELETE FROM subjective_exam_sessions WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
     else:
         cursor.execute('DELETE FROM exam_sessions')
         cursor.execute('DELETE FROM question_stats')
         cursor.execute('DELETE FROM user_bookmarks')
+        cursor.execute('DELETE FROM subjective_exam_sessions')
     conn.commit()
     conn.close()
 
+def save_subjective_exam_session(mode, total_questions, score, max_score, time_spent_seconds, details, username='เฟิส'):
+    '''บันทึกประวัติการจำลองสอบข้อเขียนอัตนัย (100 คะแนน) ลง SQLite'''
+    user = username or 'เฟิส'
+    pct = round((score / max_score) * 100, 1) if max_score > 0 else 0.0
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('''
+    INSERT INTO subjective_exam_sessions
+    (username, mode, total_questions, score, max_score, percentage, time_spent_seconds, details_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ''', (
+        user,
+        mode,
+        int(total_questions),
+        round(float(score), 2),
+        round(float(max_score), 2),
+        pct,
+        int(time_spent_seconds),
+        json.dumps(details, ensure_ascii=False),
+    ))
+    session_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return session_id
+
+def get_subjective_exam_history(limit=20, username='เฟิส'):
+    '''ดึงประวัติการจำลองสอบข้อเขียนอัตนัยย้อนหลัง'''
+    user = username or 'เฟิส'
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('''
+    SELECT id, created_at, mode, total_questions, score, max_score, percentage, time_spent_seconds, details_json
+    FROM subjective_exam_sessions
+    WHERE username = ? OR (username IS NULL AND ? = 'เฟิส')
+    ORDER BY id DESC
+    LIMIT ?
+    ''', (user, user, limit))
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    for r in rows:
+        try:
+            r['details'] = json.loads(r.get('details_json') or '[]')
+        except Exception:
+            r['details'] = []
+    return rows
+
+def get_subjective_exam_stats(username='เฟิส'):
+    '''สรุปสถิติการจำลองสอบข้อเขียนอัตนัย (100 คะแนน)'''
+    history = get_subjective_exam_history(limit=200, username=username)
+    if not history:
+        return {
+            'total_exams': 0,
+            'max_score': 0.0,
+            'avg_score': 0.0,
+            'passed_count': 0,
+            'top_tier_count': 0,
+            'recent_sessions': [],
+        }
+    scores = [float(h.get('score', 0.0)) for h in history]
+    passed = sum(1 for h in history if float(h.get('percentage', 0.0)) >= 60.0)
+    top_tier = sum(1 for h in history if float(h.get('percentage', 0.0)) >= 80.0)
+    return {
+        'total_exams': len(history),
+        'max_score': round(max(scores), 1),
+        'avg_score': round(sum(scores) / len(scores), 1),
+        'passed_count': passed,
+        'top_tier_count': top_tier,
+        'recent_sessions': history[:10],
+    }
+
 def export_user_data(username='เฟิส'):
-    '''ส่งออกประวัติการสอบ สถิติรายข้อ และบุ๊กมาร์กทั้งหมดของผู้ใช้เป็น Dict สำหรับบันทึกเป็น JSON'''
+    '''ส่งออกประวัติการสอบ สถิติรายข้อ บุ๊กมาร์ก และประวัติสอบอัตนัยทั้งหมดของผู้ใช้เป็น Dict สำหรับบันทึกเป็น JSON'''
     user = username or 'เฟิส'
     conn = get_connection()
     cursor = conn.cursor()
@@ -823,26 +911,37 @@ def export_user_data(username='เฟิส'):
     WHERE username = ? OR (username IS NULL AND ? = 'เฟิส')
     ''', (user, user))
     bookmarks = [dict(r) for r in cursor.fetchall()]
+
+    # 4. Subjective exam sessions
+    cursor.execute('''
+    SELECT created_at, mode, total_questions, score, max_score, percentage, time_spent_seconds, details_json
+    FROM subjective_exam_sessions
+    WHERE username = ? OR (username IS NULL AND ? = 'เฟิส')
+    ORDER BY id ASC
+    ''', (user, user))
+    sub_sessions = [dict(r) for r in cursor.fetchall()]
     
     conn.close()
     
     return {
-        'version': '1.0',
+        'version': '1.1',
         'exported_at': datetime.now().isoformat(),
         'target_exam': 'นักวิชาการคอมพิวเตอร์ปฏิบัติการ สำนักงานอัยการสูงสุด (ภาค ข. 200 คะแนน)',
         'username': user,
         'summary': {
             'total_sessions': len(sessions),
             'total_stats_records': len(stats),
-            'total_bookmarks': len(bookmarks)
+            'total_bookmarks': len(bookmarks),
+            'total_subjective_sessions': len(sub_sessions)
         },
         'exam_sessions': sessions,
         'question_stats': stats,
-        'user_bookmarks': bookmarks
+        'user_bookmarks': bookmarks,
+        'subjective_exam_sessions': sub_sessions
     }
 
 def import_user_data(data: dict, username='เฟิส') -> tuple:
-    '''นำเข้าประวัติการสอบ สถิติรายข้อ และบุ๊กมาร์กจากข้อมูล JSON (ป้องกันข้อมูลหายบน Streamlit Cloud)'''
+    '''นำเข้าประวัติการสอบ สถิติรายข้อ บุ๊กมาร์ก และประวัติสอบอัตนัยจากข้อมูล JSON'''
     user = username or 'เฟิส'
     if not isinstance(data, dict):
         return False, "รูปแบบไฟล์ข้อมูลไม่ถูกต้อง (ต้องเป็น JSON Object)"
@@ -850,6 +949,7 @@ def import_user_data(data: dict, username='เฟิส') -> tuple:
     sessions = data.get('exam_sessions', [])
     stats = data.get('question_stats', [])
     bookmarks = data.get('user_bookmarks', [])
+    sub_sessions = data.get('subjective_exam_sessions', [])
     
     conn = get_connection()
     cursor = conn.cursor()
@@ -900,10 +1000,27 @@ def import_user_data(data: dict, username='เฟิส') -> tuple:
                 bm.get('created_at', datetime.now().isoformat()),
                 bm.get('note', '')
             ))
+
+        # 4. Import subjective exam sessions
+        for ss in sub_sessions:
+            cursor.execute('''
+            INSERT INTO subjective_exam_sessions (username, created_at, mode, total_questions, score, max_score, percentage, time_spent_seconds, details_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                user,
+                ss.get('created_at', datetime.now().isoformat()),
+                ss.get('mode', 'mock_5_100'),
+                ss.get('total_questions', 5),
+                ss.get('score', 0.0),
+                ss.get('max_score', 100.0),
+                ss.get('percentage', 0.0),
+                ss.get('time_spent_seconds', 0),
+                ss.get('details_json', '[]')
+            ))
             
         conn.commit()
         conn.close()
-        return True, f"นำเข้าข้อมูลสำเร็จเรียบร้อย! (ประวัติสอบ: {len(sessions)} ชุด, สถิติสะสม: {len(stats)} ข้อ, บุ๊กมาร์ก: {len(bookmarks)} ข้อ)"
+        return True, f"นำเข้าข้อมูลสำเร็จเรียบร้อย! (ประวัติสอบปรนัย: {len(sessions)} ชุด, อัตนัย: {len(sub_sessions)} ชุด, สถิติสะสม: {len(stats)} ข้อ, บุ๊กมาร์ก: {len(bookmarks)} ข้อ)"
     except Exception as e:
         conn.rollback()
         conn.close()

@@ -539,6 +539,53 @@ class TestQuizApp(unittest.TestCase):
         ok_sqli, _ = subj_view.check_security_patterns("SUB_8_03", "cursor.execute('SELECT * FROM cases WHERE id = ?', (cid,))")
         self.assertTrue(ok_sqli)
 
+    def test_subjective_mock_exam_and_persistence(self):
+        import views.subjective_view as subj_view
+
+        # 1. Official 5-part 100-point paper
+        paper5 = subj_view.generate_subjective_mock_paper(mode='mock_5_100', difficulty=0)
+        self.assertEqual(len(paper5), 5)
+        self.assertEqual(sum(q['max_points'] for q in paper5), 100.0)
+        self.assertIn(paper5[0]['category_id'], [1, 2, 3, 4])
+        self.assertEqual(paper5[1]['category_id'], 5)
+        self.assertEqual(paper5[2]['category_id'], 6)
+        self.assertEqual(paper5[3]['category_id'], 7)
+        self.assertEqual(paper5[4]['category_id'], 8)
+
+        # 2. Full 8-category 100-point paper
+        paper8 = subj_view.generate_subjective_mock_paper(mode='mock_8_100', difficulty=2)
+        self.assertEqual(len(paper8), 8)
+        self.assertEqual(sum(q['max_points'] for q in paper8), 100.0)
+        self.assertEqual([q['category_id'] for q in paper8], [1, 2, 3, 4, 5, 6, 7, 8])
+
+        # 3. Save to SQLite, query stats, export -> reset -> import round-trip
+        sid = db.save_subjective_exam_session(
+            mode='mock_5_100',
+            total_questions=5,
+            score=82.5,
+            max_score=100.0,
+            time_spent_seconds=3600,
+            details=[{'id': q['id'], 'score': 16.5} for q in paper5],
+            username='เฟิส',
+        )
+        self.assertIsNotNone(sid)
+        stats = db.get_subjective_exam_stats(username='เฟิส')
+        self.assertEqual(stats['total_exams'], 1)
+        self.assertEqual(stats['max_score'], 82.5)
+        self.assertEqual(stats['passed_count'], 1)
+        self.assertEqual(stats['top_tier_count'], 1)
+
+        backup = db.export_user_data(username='เฟิส')
+        self.assertEqual(backup['summary']['total_subjective_sessions'], 1)
+        db.reset_all_statistics(username='เฟิส')
+        self.assertEqual(db.get_subjective_exam_stats(username='เฟิส')['total_exams'], 0)
+
+        ok, msg = db.import_user_data(backup, username='เฟิส')
+        self.assertTrue(ok, msg)
+        restored = db.get_subjective_exam_stats(username='เฟิส')
+        self.assertEqual(restored['total_exams'], 1)
+        self.assertEqual(restored['max_score'], 82.5)
+
 if __name__ == '__main__':
     unittest.main()
 

@@ -3,10 +3,13 @@ import ast
 import html
 import json
 import os
+import random
 import sqlite3
+import time
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
+import db
 
 SUBJECTIVE_JSON_PATH = os.path.join(
     os.path.dirname(os.path.dirname(__file__)), "data", "oag_subjective_questions.json"
@@ -282,35 +285,451 @@ def render_mermaid_preview(mermaid_code: str, height: int = 380):
 
 
 # ==============================================================================
-# 4. MAIN VIEW RENDERER (8 Categories x 10 Questions = 80 Questions)
+# 4. SUBJECTIVE MOCK EXAM ENGINE (5 ข้อ 100 คะแนน / 8 ข้อ 100 คะแนน)
 # ==============================================================================
 
-def render_subjective_view():
+def generate_subjective_mock_paper(mode: str = "mock_5_100", difficulty: int = 0) -> list[dict]:
+    '''
+    สุ่มชุดข้อสอบจำลองอัตนัยตามโครงสร้างเอกสารแนบท้ายหมายเลข 7:
+    - mock_5_100: 5 ข้อใหญ่ ข้อละ 20 คะแนน (ข้อ 1 จากหมวด 1-4, ข้อ 2=หมวด 5, ข้อ 3=หมวด 6, ข้อ 4=หมวด 7, ข้อ 5=หมวด 8)
+    - mock_8_100: 8 ข้อครบทุกหมวด หมวดละ 1 ข้อ ข้อละ 12.5 คะแนน
+    '''
+    all_q = load_subjective_questions()
+    if not all_q:
+        return []
+
+    def pick_from(cat_ids: list[int], part_label: str, max_pts: float) -> dict:
+        pool = [q for q in all_q if q["category_id"] in cat_ids]
+        if difficulty in (1, 2, 3):
+            diff_pool = [q for q in pool if q["difficulty"] == difficulty]
+            if diff_pool:
+                pool = diff_pool
+        chosen = dict(random.choice(pool))
+        chosen["exam_part_label"] = part_label
+        chosen["max_points"] = max_pts
+        return chosen
+
+    if mode == "mock_8_100":
+        return [
+            pick_from([c["id"]], f"ข้อที่ {i + 1} ({c['code']})", 12.5)
+            for i, c in enumerate(SUBJECTIVE_CATEGORIES)
+        ]
+
+    # Default: Official 5-part 100-point Subjective Exam
+    parts = [
+        ([1, 2, 3, 4], "ข้อที่ 1: การเขียนโปรแกรม Python / Web / Framework (ข้อสอบ 1.1–1.4)", 20.0),
+        ([5], "ข้อที่ 2: ภาษา SQL และระบบจัดการฐานข้อมูล (ข้อสอบข้อ 2)", 20.0),
+        ([6], "ข้อที่ 3: การออกแบบและบริหารจัดการฐานข้อมูล / ERD (ข้อสอบข้อ 3)", 20.0),
+        ([7], "ข้อที่ 4: การวิเคราะห์และออกแบบระบบสารสนเทศ / SDLC (ข้อสอบข้อ 4)", 20.0),
+        ([8], "ข้อที่ 5: การทดสอบ แก้ไขข้อผิดพลาด บำรุงรักษา และความมั่นคงปลอดภัย (ข้อสอบข้อ 5)", 20.0),
+    ]
+    return [pick_from(cids, label, pts) for cids, label, pts in parts]
+
+
+def render_subjective_mock_view():
+    '''หน้าจำลองสอบจริงข้อเขียนอัตนัย (5 ข้อ 100 คะแนน / 8 ข้อ 100 คะแนน) พร้อมจับเวลาและบันทึกผลลง SQLite'''
+    cur_user = st.session_state.get("current_user", "เฟิส")
+
+    if "sub_mock_state" not in st.session_state:
+        st.session_state.sub_mock_state = "lobby"  # lobby | active | grading
+    if "sub_mock_paper" not in st.session_state:
+        st.session_state.sub_mock_paper = []
+    if "sub_mock_answers" not in st.session_state:
+        st.session_state.sub_mock_answers = {}
+    if "sub_mock_idx" not in st.session_state:
+        st.session_state.sub_mock_idx = 0
+    if "sub_mock_saved" not in st.session_state:
+        st.session_state.sub_mock_saved = False
+
+    state = st.session_state.sub_mock_state
+
+    # ------------------------------------------------------------------
+    # STAGE 1: LOBBY
+    # ------------------------------------------------------------------
+    if state == "lobby":
+        st.markdown('''
+        <div style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%); padding: 24px 28px; border-radius: 16px; color: white; margin-bottom: 20px; border: 2px solid #d4af37; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div>
+                    <h2 style="margin:0 0 6px 0; color:#fef08a;">📝 จำลองสอบจริงข้อเขียนอัตนัย ภาค ข. (100 คะแนนเต็ม)</h2>
+                    <p style="margin:0; color:#e0e7ff; font-size:0.96rem;">
+                        สุ่มโจทย์ครบทุกส่วนตามประกาศสำนักงานอัยการสูงสุด — ซ่อนเฉลยระหว่างสอบ 100% พร้อมจับเวลาจริง และตรวจให้คะแนนตาม Scoring Rubric บันทึกลงฐานข้อมูล
+                    </p>
+                </div>
+                <span style="background:rgba(212,175,55,0.25); border:1.5px solid #d4af37; color:#fef08a; padding:6px 14px; border-radius:20px; font-weight:700; font-size:0.88rem;">
+                    💯 100 คะแนน | เกณฑ์ผ่าน 60+
+                </span>
+            </div>
+        </div>
+        ''', unsafe_allow_html=True)
+
+        col_cfg, col_stat = st.columns([1.8, 1.2])
+        with col_cfg:
+            st.subheader("⚙️ ตั้งค่าชุดจำลองสอบอัตนัย")
+            mock_mode = st.radio(
+                "เลือกรูปแบบชุดข้อสอบ:",
+                options=["mock_5_100", "mock_8_100"],
+                format_func=lambda m: (
+                    "🏆 ชุดมาตรฐานสนามจริง: 5 ข้อใหญ่ (ข้อละ 20 คะแนน = 100 คะแนน | 90 นาที)"
+                    if m == "mock_5_100"
+                    else "🔥 ชุดจัดเต็มครบทั้ง 8 หมวด: 8 ข้อ (ข้อละ 12.5 คะแนน = 100 คะแนน | 120 นาที)"
+                ),
+                key="sub_mock_mode_radio",
+            )
+            mock_diff = st.selectbox(
+                "⭐ เลือกระดับความยากของข้อสอบที่สุ่ม:",
+                options=[0, 1, 2, 3],
+                format_func=lambda d: {
+                    0: "🎯 คละทุกระดับเหมือนสนามสอบจริง (★ – ★★★)",
+                    1: "★ พื้นฐาน (เหมาะสำหรับซ้อมรอบแรก)",
+                    2: "★★ ปานกลาง (ระดับมาตรฐานสนามสอบ)",
+                    3: "★★★ ยากเชิงลึก (ระดับลุ้น Top 10)",
+                }[d],
+                key="sub_mock_diff_select",
+            )
+
+            st.markdown("""
+            **📋 โครงสร้างชุดข้อสอบมาตรฐาน (5 ข้อ / 100 คะแนน):**
+            - **ข้อที่ 1 (20 คะแนน):** หลักการเขียนโปรแกรม, Python, Web/Mobile หรือ Framework (สุ่มจากหมวด 1–4)
+            - **ข้อที่ 2 (20 คะแนน):** ภาษา SQL & DBMS (หมวด 5 — กดรันทดสอบบน SQLite จริงได้ขณะสอบ!)
+            - **ข้อที่ 3 (20 คะแนน):** ออกแบบและบริหารฐานข้อมูล / ERD / Normalization (หมวด 6)
+            - **ข้อที่ 4 (20 คะแนน):** วิเคราะห์และออกแบบระบบ / UML / SDLC (หมวด 7)
+            - **ข้อที่ 5 (20 คะแนน):** ทดสอบระบบ แก้บั๊ก บำรุงรักษา และ OWASP Security (หมวด 8)
+            """)
+
+            if st.button("🚀 เริ่มจำลองสอบจริงอัตนัยทันที", type="primary", use_container_width=True, key="btn_start_sub_mock"):
+                paper = generate_subjective_mock_paper(mode=mock_mode, difficulty=mock_diff)
+                st.session_state.sub_mock_paper = paper
+                st.session_state.sub_mock_mode = mock_mode
+                st.session_state.sub_mock_duration_min = 90 if mock_mode == "mock_5_100" else 120
+                st.session_state.sub_mock_start_ts = time.time()
+                st.session_state.sub_mock_answers = {q["id"]: q.get("starter_code", "") for q in paper}
+                st.session_state.sub_mock_idx = 0
+                st.session_state.sub_mock_saved = False
+                st.session_state.sub_mock_state = "active"
+                st.rerun()
+
+        with col_stat:
+            sub_stats = db.get_subjective_exam_stats(username=cur_user)
+            st.markdown(f'''
+            <div style="background:#ffffff; border:2px solid #6366f1; border-radius:14px; padding:18px; margin-bottom:14px; box-shadow:0 4px 12px rgba(99,102,241,0.12);">
+                <div style="font-weight:800; color:#312e81; font-size:1rem; border-bottom:1px solid #e2e8f0; padding-bottom:8px; margin-bottom:10px;">
+                    📊 สถิติการจำลองสอบอัตนัย ({cur_user})
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.9rem;">
+                    <span style="color:#64748b;">จำนวนครั้งที่สอบ:</span>
+                    <b>{sub_stats['total_exams']} ครั้ง</b>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.9rem;">
+                    <span style="color:#64748b;">คะแนนสูงสุด:</span>
+                    <b style="color:#059669;">{sub_stats['max_score']} / 100 คะแนน</b>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.9rem;">
+                    <span style="color:#64748b;">คะแนนเฉลี่ย:</span>
+                    <b style="color:#d97706;">{sub_stats['avg_score']} / 100 คะแนน</b>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.9rem;">
+                    <span style="color:#64748b;">ผ่านเกณฑ์ (60+):</span>
+                    <b style="color:#1d4ed8;">{sub_stats['passed_count']} ครั้ง</b>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:0.9rem;">
+                    <span style="color:#64748b;">ระดับดีเยี่ยม (80+):</span>
+                    <b style="color:#b45309;">{sub_stats['top_tier_count']} ครั้ง</b>
+                </div>
+            </div>
+            ''', unsafe_allow_html=True)
+
+            st.markdown("**📜 ประวัติสอบอัตนัยล่าสุด:**")
+            recent = sub_stats.get("recent_sessions", [])
+            if not recent:
+                st.info("ยังไม่มีประวัติการสอบจำลองอัตนัย กดปุ่มเริ่มสอบเพื่อบันทึกผลรอบแรก!")
+            else:
+                for sess in recent[:5]:
+                    pct = float(sess.get("percentage", 0.0))
+                    badge = "🌟 ดีเยี่ยม" if pct >= 80 else ("✅ ผ่าน" if pct >= 60 else "❌ ต่ำกว่าเกณฑ์")
+                    color = "#059669" if pct >= 60 else "#dc2626"
+                    mins = int(sess.get("time_spent_seconds", 0)) // 60
+                    st.markdown(f'''
+                    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px; margin-bottom:8px; font-size:0.84rem;">
+                        <div style="display:flex; justify-content:space-between; font-weight:700;">
+                            <span>รอบ #{sess['id']} ({sess['total_questions']} ข้อ)</span>
+                            <span style="color:{color};">{sess['score']}/{sess['max_score']} ({badge})</span>
+                        </div>
+                        <div style="color:#64748b; font-size:0.78rem; margin-top:2px;">📅 {sess['created_at']} • ⏱️ {mins} นาที</div>
+                    </div>
+                    ''', unsafe_allow_html=True)
+        return
+
+    # ------------------------------------------------------------------
+    # STAGE 2: ACTIVE TIMED EXAM (SOLUTIONS HIDDEN)
+    # ------------------------------------------------------------------
+    paper = st.session_state.sub_mock_paper
+    if state == "active":
+        total_n = len(paper)
+        dur_min = st.session_state.get("sub_mock_duration_min", 90)
+        elapsed_sec = int(time.time() - st.session_state.get("sub_mock_start_ts", time.time()))
+        rem_min = max(1, (dur_min * 60 - elapsed_sec) // 60)
+
+        st.markdown(f'''
+        <div style="background:#0f172a; color:white; padding:14px 20px; border-radius:12px; border:1.5px solid #f59e0b; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div>
+                <b style="color:#fef08a; font-size:1.05rem;">📝 กำลังทำข้อสอบจำลองอัตนัย ({total_n} ข้อ • 100 คะแนน)</b><br>
+                <span style="color:#94a3b8; font-size:0.84rem;">โหมดสนามสอบจริง: ซ่อนเฉลยทุกข้อจนกว่าจะกดส่งกระดาษคำตอบ</span>
+            </div>
+            <span style="background:rgba(245,158,11,0.2); border:1px solid #f59e0b; color:#fde68a; padding:4px 12px; border-radius:16px; font-size:0.82rem; font-weight:700;">
+                ⏱️ เวลารวม {dur_min} นาที
+            </span>
+        </div>
+        ''', unsafe_allow_html=True)
+
+        render_client_timer(rem_min, "mock_exam_overall")
+
+        # Question Navigation Bar
+        nav_cols = st.columns(total_n)
+        for i, q_item in enumerate(paper):
+            ans_txt = st.session_state.sub_mock_answers.get(q_item["id"], "").strip()
+            starter_txt = q_item.get("starter_code", "").strip()
+            has_edited = bool(ans_txt) and (ans_txt != starter_txt)
+            lbl = f"{'✅' if has_edited else '⬜'} ข้อ {i + 1}"
+            btn_type = "primary" if i == st.session_state.sub_mock_idx else "secondary"
+            with nav_cols[i]:
+                if st.button(lbl, key=f"mock_nav_{i}", type=btn_type, use_container_width=True):
+                    st.session_state.sub_mock_idx = i
+                    st.rerun()
+
+        cur_i = st.session_state.sub_mock_idx
+        q = paper[cur_i]
+        qid = q["id"]
+        mode = q.get("mode", "python")
+
+        st.markdown(f'''
+        <div style="background:#ffffff; border:1.5px solid #cbd5e1; border-left:6px solid #4338ca; border-radius:12px; padding:16px 20px; margin:12px 0;">
+            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                <span style="font-size:0.84rem; font-weight:700; color:#4338ca;">{q['exam_part_label']}</span>
+                <span style="background:#fef3c7; color:#b45309; padding:2px 10px; border-radius:999px; font-size:0.8rem; font-weight:700;">
+                    {q['max_points']} คะแนน • {q['difficulty_stars']}
+                </span>
+            </div>
+            <h4 style="margin:0; color:#0f172a;">{q['title']}</h4>
+        </div>
+        ''', unsafe_allow_html=True)
+
+        st.markdown(q["prompt"])
+        if q.get("given_code"):
+            st.code(q["given_code"], language="python")
+
+        if mode == "sql" and q["category_id"] == 5:
+            with st.expander("🔍 ดูโครงสร้างตารางฐานข้อมูลจำลอง อสส. (Schema)", expanded=False):
+                st.caption("`cases(case_id, case_number, title, charge, court_id, attorney_id, status, filing_date, lawsuit_amount)`")
+                st.caption("`attorneys(attorney_id, name, position, department, active_status)`")
+                st.caption("`courts(court_id, court_name, court_type)`")
+                st.caption("`evidence_items(evidence_id, case_id, item_name, item_type, storage_location, is_digital)`")
+
+        ans_val = st.text_area(
+            f"✍️ กระดาษคำตอบข้อที่ {cur_i + 1}:",
+            value=st.session_state.sub_mock_answers.get(qid, ""),
+            height=240,
+            key=f"mock_ta_{qid}",
+        )
+        st.session_state.sub_mock_answers[qid] = ans_val
+
+        # Allowed live tools during exam (NO solution reveal!)
+        if mode == "sql" and q["category_id"] == 5:
+            if st.button("▶️ ทดสอบรันคำสั่ง SQL (ไม่แสดงเฉลย)", key=f"mock_run_sql_{qid}"):
+                conn = create_oag_sample_db()
+                df, err = run_custom_query(conn, ans_val)
+                conn.close()
+                if err:
+                    st.error(f"❌ SQL Error: {err}")
+                else:
+                    st.dataframe(df, use_container_width=True)
+        elif mode == "mermaid":
+            if st.checkbox("🖼️ แสดง Live Preview แผนภาพของฉัน", value=True, key=f"mock_mmd_{qid}"):
+                render_mermaid_preview(ans_val, height=340)
+        elif mode in ("python", "security"):
+            if st.button("🔍 ตรวจ Syntax Python (AST)", key=f"mock_ast_{qid}"):
+                ok, msg = check_python_syntax(ans_val)
+                if ok:
+                    st.success(f"✅ {msg}")
+                else:
+                    st.error(f"❌ {msg}")
+
+        st.markdown("---")
+        b1, b2, b3, b4 = st.columns([1, 1, 1.5, 1])
+        with b1:
+            if st.button("⬅️ ข้อก่อนหน้า", disabled=(cur_i <= 0), use_container_width=True, key="mock_prev"):
+                st.session_state.sub_mock_idx -= 1
+                st.rerun()
+        with b2:
+            if st.button("ข้อถัดไป ➡️", disabled=(cur_i >= total_n - 1), use_container_width=True, key="mock_next"):
+                st.session_state.sub_mock_idx += 1
+                st.rerun()
+        with b3:
+            if st.button("📤 ส่งกระดาษคำตอบและตรวจให้คะแนน", type="primary", use_container_width=True, key="mock_submit"):
+                st.session_state.sub_mock_time_spent = max(1, int(time.time() - st.session_state.get("sub_mock_start_ts", time.time())))
+                st.session_state.sub_mock_state = "grading"
+                st.rerun()
+        with b4:
+            if st.button("❌ ยกเลิกการสอบ", use_container_width=True, key="mock_cancel"):
+                st.session_state.sub_mock_state = "lobby"
+                st.rerun()
+        return
+
+    # ------------------------------------------------------------------
+    # STAGE 3: SELF-GRADING WITH RUBRIC & SAVE TO SQLITE
+    # ------------------------------------------------------------------
+    if state == "grading":
+        st.markdown('''
+        <div style="background: linear-gradient(135deg, #064e3b 0%, #047857 100%); padding: 20px 24px; border-radius: 14px; color: white; margin-bottom: 18px;">
+            <h2 style="margin:0 0 6px 0; color:#ffffff;">✅ ตรวจกระดาษคำตอบและให้คะแนนตาม Scoring Rubric (100 คะแนน)</h2>
+            <p style="margin:0; color:#d1fae5; font-size:0.92rem;">
+                เทียบคำตอบของคุณกับเฉลยต้นแบบ ติ๊กเช็กลิสต์เกณฑ์คะแนนรายข้อเพื่อคำนวณคะแนนอัตโนมัติ แล้วกดบันทึกผลลงฐานข้อมูล
+            </p>
+        </div>
+        ''', unsafe_allow_html=True)
+
+        total_score = 0.0
+        max_total = sum(float(q["max_points"]) for q in paper)
+        grading_details = []
+
+        for idx, q in enumerate(paper):
+            qid = q["id"]
+            max_pts = float(q["max_points"])
+            user_ans = st.session_state.sub_mock_answers.get(qid, "")
+            key_points = q.get("key_points", [])
+
+            with st.expander(f"ข้อที่ {idx + 1}: {q['title']} (เต็ม {max_pts} คะแนน • {q['difficulty_stars']})", expanded=(idx == 0)):
+                st.caption(q["exam_part_label"])
+                c_usr, c_sol = st.columns(2)
+                with c_usr:
+                    st.markdown("**✍️ คำตอบของคุณ:**")
+                    st.code(user_ans or "(ไม่ได้พิมพ์คำตอบ)", language=q.get("solution_code_lang", "python"))
+                    if q.get("mode") == "sql" and q["category_id"] == 5 and user_ans.strip():
+                        conn = create_oag_sample_db()
+                        u_df, u_err = run_custom_query(conn, user_ans)
+                        s_df, _ = run_custom_query(conn, q["solution_code"])
+                        conn.close()
+                        if u_err:
+                            st.error(f"SQL Error: {u_err}")
+                        elif s_df is not None and len(u_df) == len(s_df) and u_df.values.tolist() == s_df.values.tolist():
+                            st.success("🎉 ผลรัน SQL ตรงกับเฉลย 100%!")
+                        else:
+                            st.warning("ผลรัน SQL ยังไม่ตรงกับเฉลยทั้งหมด")
+                with c_sol:
+                    st.markdown("**✅ เฉลยต้นแบบ (Model Solution):**")
+                    st.code(q["solution_code"], language=q.get("solution_code_lang", "python"))
+
+                if q.get("solution_code_lang") == "mermaid":
+                    st.markdown("**🖼️ พรีวิวแผนภาพเฉลยต้นแบบ:**")
+                    render_mermaid_preview(q["solution_code"], height=340)
+
+                st.markdown(q["solution_explanation"])
+                st.markdown("**🎯 ติ๊กประเมินเกณฑ์ที่คำตอบของคุณครอบคลุม:**")
+
+                checked_count = 0
+                for kp_i, kp in enumerate(key_points):
+                    if st.checkbox(f"✔️ {kp}", key=f"grade_kp_{qid}_{kp_i}"):
+                        checked_count += 1
+
+                suggested = round((checked_count / len(key_points)) * max_pts, 1) if key_points else 0.0
+                q_score = st.slider(
+                    f"คะแนนที่ได้สำหรับข้อที่ {idx + 1} (แนะนำตามเช็กลิสต์: {suggested} / {max_pts}):",
+                    min_value=0.0,
+                    max_value=max_pts,
+                    value=suggested,
+                    step=0.5,
+                    key=f"grade_score_{qid}",
+                )
+                total_score += q_score
+                grading_details.append({
+                    "id": qid,
+                    "title": q["title"],
+                    "category_id": q["category_id"],
+                    "score": q_score,
+                    "max_points": max_pts,
+                })
+
+        pct = round((total_score / max_total) * 100, 1) if max_total > 0 else 0.0
+        tier_msg = (
+            "🌟 ระดับดีเยี่ยม ลุ้นบรรจุตัวจริง (80+ คะแนน)"
+            if pct >= 80
+            else ("✅ ผ่านเกณฑ์มาตรฐาน ภาค ข. (60+ คะแนน)" if pct >= 60 else "❌ ยังไม่ผ่านเกณฑ์ 60% ควรทบทวนจุดที่ขาดแล้วสอบใหม่")
+        )
+        tier_bg = "#ecfdf5" if pct >= 60 else "#fef2f2"
+        tier_col = "#047857" if pct >= 60 else "#b91c1c"
+
+        st.markdown(f'''
+        <div style="background:{tier_bg}; border:2px solid {tier_col}; border-radius:14px; padding:18px 24px; margin:16px 0; text-align:center;">
+            <div style="font-size:0.95rem; color:#475569; font-weight:700;">สรุปผลคะแนนจำลองสอบอัตนัยรอบนี้</div>
+            <div style="font-size:2.2rem; font-weight:900; color:{tier_col}; margin:4px 0;">{total_score:.1f} / {max_total:.0f} คะแนน ({pct}%)</div>
+            <div style="font-size:1rem; font-weight:700; color:{tier_col};">{tier_msg}</div>
+        </div>
+        ''', unsafe_allow_html=True)
+
+        g1, g2 = st.columns([2, 1])
+        with g1:
+            if not st.session_state.sub_mock_saved:
+                if st.button("💾 บันทึกผลสอบอัตนัยลงฐานข้อมูล", type="primary", use_container_width=True, key="btn_save_sub_mock"):
+                    db.save_subjective_exam_session(
+                        mode=st.session_state.get("sub_mock_mode", "mock_5_100"),
+                        total_questions=len(paper),
+                        score=total_score,
+                        max_score=max_total,
+                        time_spent_seconds=st.session_state.get("sub_mock_time_spent", 0),
+                        details=grading_details,
+                        username=cur_user,
+                    )
+                    st.session_state.sub_mock_saved = True
+                    st.success("🎉 บันทึกผลสอบอัตนัยลงฐานข้อมูลเรียบร้อยแล้ว! (รองรับ Export/Import JSON ในหน้าแดชบอร์ด)")
+                    st.rerun()
+            else:
+                st.success("✅ บันทึกผลสอบรอบนี้ลงฐานข้อมูลแล้ว")
+        with g2:
+            if st.button("🔄 กลับหน้าหลักสอบอัตนัย / เริ่มชุดใหม่", use_container_width=True, key="btn_back_sub_lobby"):
+                st.session_state.sub_mock_state = "lobby"
+                st.rerun()
+
+
+# ==============================================================================
+# 5. MAIN PRACTICE VIEW RENDERER (8 Categories x 10 Questions = 80 Questions)
+# ==============================================================================
+
+def render_subjective_view(allowed_cat_ids=None, section_title=None, section_subtitle=None):
     all_questions = load_subjective_questions()
+
+    visible_categories = (
+        [c for c in SUBJECTIVE_CATEGORIES if c["id"] in allowed_cat_ids]
+        if allowed_cat_ids
+        else SUBJECTIVE_CATEGORIES
+    )
+    visible_cat_ids = [c["id"] for c in visible_categories]
+    scoped_questions = [q for q in all_questions if q["category_id"] in visible_cat_ids]
 
     if "sub_completed_ids" not in st.session_state:
         st.session_state.sub_completed_ids = set()
-    if "sub_selected_cat" not in st.session_state:
-        st.session_state.sub_selected_cat = 1
+    if "sub_selected_cat" not in st.session_state or st.session_state.sub_selected_cat not in visible_cat_ids:
+        st.session_state.sub_selected_cat = visible_cat_ids[0] if visible_cat_ids else 1
+        st.session_state.sub_q_index = 0
     if "sub_q_index" not in st.session_state:
         st.session_state.sub_q_index = 0
 
     completed_ids = st.session_state.sub_completed_ids
-    total_q = len(all_questions)
-    done_count = len(completed_ids)
+    total_q = len(scoped_questions)
+    done_count = sum(1 for q in scoped_questions if q["id"] in completed_ids)
+
+    hero_title = section_title or f"✍️ คลังข้อสอบอัตนัย ภาค ข. ครบ 8 หมวด ({total_q} ข้อ • ภาษา Python)"
+    hero_sub = section_subtitle or "ตำแหน่งนักวิชาการคอมพิวเตอร์ปฏิบัติการ สำนักงานอัยการสูงสุด — เรียงจากง่ายไปยาก (★ ถึง ★★★) พร้อมจับเวลา ปิด/เปิดเฉลย รัน SQL จริง และพรีวิว Mermaid สด"
 
     # Top Hero Banner
     st.markdown(f'''
     <div style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #312e81 100%); padding: 22px 26px; border-radius: 16px; color: white; margin-bottom: 18px; border: 1.5px solid #d4af37; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
-                <h2 style="margin: 0 0 6px 0; color: #fef08a;">✍️ คลังข้อสอบอัตนัย ภาค ข. ครบ 8 หมวด ({total_q} ข้อ • ภาษา Python)</h2>
-                <p style="margin: 0; color: #e2e8f0; font-size: 0.95rem;">
-                    ตำแหน่งนักวิชาการคอมพิวเตอร์ปฏิบัติการ สำนักงานอัยการสูงสุด — เรียงจากง่ายไปยาก (★ ถึง ★★★) พร้อมจับเวลา ปิด/เปิดเฉลย รัน SQL จริง และพรีวิว Mermaid สด
-                </p>
+                <h2 style="margin: 0 0 6px 0; color: #fef08a;">{hero_title}</h2>
+                <p style="margin: 0; color: #e2e8f0; font-size: 0.95rem;">{hero_sub}</p>
             </div>
             <div style="background: rgba(212, 175, 55, 0.2); border: 1.5px solid #d4af37; border-radius: 12px; padding: 10px 16px; text-align: center;">
-                <div style="font-size: 0.78rem; color: #fde68a;">ความคืบหน้าการฝึกอัตนัย</div>
+                <div style="font-size: 0.78rem; color: #fde68a;">ความคืบหน้าในส่วนนี้</div>
                 <div style="font-size: 1.35rem; font-weight: 800; color: #ffffff;">{done_count} / {total_q} ข้อ</div>
             </div>
         </div>
@@ -334,8 +753,8 @@ def render_subjective_view():
     # Category & Difficulty Filter Controls
     col_cat, col_diff = st.columns([2.6, 1.4])
     with col_cat:
-        cat_ids = [c["id"] for c in SUBJECTIVE_CATEGORIES]
-        cat_map = {c["id"]: c for c in SUBJECTIVE_CATEGORIES}
+        cat_ids = visible_cat_ids
+        cat_map = {c["id"]: c for c in visible_categories}
 
         def fmt_cat(cid):
             c = cat_map[cid]
@@ -344,11 +763,11 @@ def render_subjective_view():
             return f"{c['icon']} {c['short']} ({cat_done}/{len(cat_qs)} ข้อ)"
 
         selected_cat = st.selectbox(
-            "📚 เลือกหมวดข้อสอบอัตนัย (8 หมวด × 10 ข้อ):",
+            "📚 เลือกหมวดข้อสอบอัตนัย:",
             options=cat_ids,
             format_func=fmt_cat,
             index=cat_ids.index(st.session_state.sub_selected_cat) if st.session_state.sub_selected_cat in cat_ids else 0,
-            key="sub_cat_selectbox",
+            key=f"sub_cat_selectbox_{'_'.join(map(str, cat_ids))}",
         )
         if selected_cat != st.session_state.sub_selected_cat:
             st.session_state.sub_selected_cat = selected_cat

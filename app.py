@@ -32,7 +32,52 @@ from views.practice_view import render_practice_view
 from views.stats_view import render_stats_view
 from views.manage_view import render_manage_view
 from views.knowledge_view import render_knowledge_view
-from views.subjective_view import render_subjective_view
+from views.subjective_view import render_subjective_view, render_subjective_mock_view
+
+SUBJECTIVE_NAV_OPTIONS = {
+    'subjective_mock': {
+        'label': '📝 จำลองสอบจริงอัตนัย (5 ข้อ 100 คะแนน)',
+        'cats': None,
+        'title': '📝 จำลองสอบจริงข้อเขียนอัตนัย ภาค ข. (100 คะแนน)',
+        'subtitle': 'สุ่มโจทย์ครบทุกส่วนตามประกาศ อสส. พร้อมจับเวลาและตรวจให้คะแนนตาม Rubric',
+    },
+    'subjective_g1': {
+        'label': '🐍 อัตนัย: ตรรกะ & Python (หมวด 1–2)',
+        'cats': [1, 2],
+        'title': '🐍 ฝึกอัตนัย หมวด 1–2: ตรรกะ ขั้นตอนวิธี & ภาษา Python (20 ข้อ)',
+        'subtitle': 'ข้อสอบ 1.1 & 1.2 — Flowchart, Algorithm, Big-O, Python OOP, Generator, Decorator, Asyncio',
+    },
+    'subjective_g2': {
+        'label': '🌐 อัตนัย: Web/Mobile & Framework (หมวด 3–4)',
+        'cats': [3, 4],
+        'title': '🌐 ฝึกอัตนัย หมวด 3–4: Web/Mobile & Python Framework (20 ข้อ)',
+        'subtitle': 'ข้อสอบ 1.3 & 1.4 — REST API, JWT, CORS, FastAPI, Django ORM, N+1 Query, Celery, Docker, Pytest',
+    },
+    'subjective_g3': {
+        'label': '💻 อัตนัย: SQL Lab รันจริง (หมวด 5)',
+        'cats': [5],
+        'title': '💻 ฝึกอัตนัย หมวด 5: ภาษา SQL & DBMS รันทดสอบจริงบน SQLite (10 ข้อ)',
+        'subtitle': 'ข้อสอบข้อ 2 — JOIN, GROUP BY/HAVING, Anti-Join, CASE WHEN, Subquery, CTE, Window Functions',
+    },
+    'subjective_g4': {
+        'label': '📊 อัตนัย: DB/ERD & SA/SDLC (หมวด 6–7)',
+        'cats': [6, 7],
+        'title': '📊 ฝึกอัตนัย หมวด 6–7: ออกแบบฐานข้อมูล ERD & วิเคราะห์ระบบ SDLC (20 ข้อ)',
+        'subtitle': 'ข้อสอบข้อ 3 & 4 — Live Mermaid ERD/DFD/Sequence/State, Normalization 1NF–3NF, ACID, TOR, HA/DR',
+    },
+    'subjective_g5': {
+        'label': '🛡️ อัตนัย: Testing & OWASP Security (หมวด 8)',
+        'cats': [8],
+        'title': '🛡️ ฝึกอัตนัย หมวด 8: การทดสอบ แก้บั๊ก บำรุงรักษา & OWASP Security (10 ข้อ)',
+        'subtitle': 'ข้อสอบข้อ 5 — Test Cases, EP/BVA, SQLi, XSS, PBKDF2, IDOR, CSRF/SSRF, Debugging, Profiling, PDPA 72 ชม.',
+    },
+    'subjective': {
+        'label': '📚 คลังอัตนัยรวมทุกหมวด (80 ข้อ)',
+        'cats': None,
+        'title': None,
+        'subtitle': None,
+    },
+}
 
 # 1. Initialize Session State
 quiz_engine.init_session_state(st.session_state)
@@ -48,7 +93,7 @@ if not full_exam_enabled and st.session_state.get('current_page') == 'full_exam'
 cur_subject = st.session_state.get('selected_subject', 'law')
 is_com_subj = (cur_subject == 'computer')
 is_full_page = (st.session_state.get('current_page') == 'full_exam') or (st.session_state.get('exam_active') and st.session_state.get('exam_mode') == 'full_simulation')
-is_subjective_page = (st.session_state.get('current_page') == 'subjective')
+is_subjective_page = (st.session_state.get('current_page') in SUBJECTIVE_NAV_OPTIONS)
 is_knowledge_page = (st.session_state.get('current_page') == 'knowledge')
 
 if is_full_page:
@@ -219,14 +264,13 @@ with st.sidebar:
             st.rerun()
         
     st.write("---")
-    st.markdown("**📌 เลือกโหมดการทำงาน:**")
+    st.markdown("**📌 โหมดข้อสอบปรนัย & คลังความรู้ (100 คะแนน):**")
     
     nav_options = {
         'full_exam': '🏆 สอบจริงเต็มรูปแบบ (Mock Exam 200 คะแนน)',
         'exam': '🏛️ จำลองสอบรายวิชา (Quick Exam)',
         'review': '🔄 ทบทวนข้อผิดซ้ำ (Mistake Bank)',
         'practice': '📚 ฝึกทำแยก 9 หมวดวิชา (Practice)',
-        'subjective': '✍️ สนามฝึกข้อเขียนอัตนัย (100 คะแนน)',
         'knowledge': '📖 คลังสรุปจุดหลอกกฎหมาย',
         'stats': '📊 แดชบอร์ดสถิติ & กู้คืนข้อมูล',
         'manage': '⚙️ คลังข้อสอบ & จัดการ'
@@ -234,19 +278,21 @@ with st.sidebar:
     
     # Handle page switching
     current_key = st.session_state.current_page
-    if current_key not in nav_options:
+    all_valid_pages = set(nav_options.keys()) | set(SUBJECTIVE_NAV_OPTIONS.keys())
+    if current_key not in all_valid_pages:
         current_key = 'exam'
         st.session_state.current_page = 'exam'
-        
+
+    radio_index = list(nav_options.keys()).index(current_key) if current_key in nav_options else None
     selected_page = st.radio(
         "Navigation",
         options=list(nav_options.keys()),
         format_func=lambda x: nav_options[x],
-        index=list(nav_options.keys()).index(current_key),
+        index=radio_index,
         label_visibility="collapsed"
     )
     
-    if selected_page != st.session_state.current_page:
+    if selected_page is not None and selected_page != st.session_state.current_page:
         # If user is in an active exam, ask before leaving
         if st.session_state.exam_active and not st.session_state.exam_submitted:
             st.warning("⚠️ การเปลี่ยนหน้าจะทำให้การสอบรอบปัจจุบันสิ้นสุดลง")
@@ -256,6 +302,16 @@ with st.sidebar:
                 st.rerun()
         else:
             st.session_state.current_page = selected_page
+            st.rerun()
+
+    st.write("---")
+    st.markdown("**✍️ สอบอัตนัย ภาค ข. (8 หมวด 80 ข้อ • Python):**")
+    for sub_key, sub_meta in SUBJECTIVE_NAV_OPTIONS.items():
+        btn_type = "primary" if st.session_state.current_page == sub_key else "secondary"
+        if st.button(sub_meta['label'], key=f"sidebar_btn_{sub_key}", type=btn_type, use_container_width=True):
+            if st.session_state.exam_active and not st.session_state.exam_submitted:
+                st.session_state.exam_active = False
+            st.session_state.current_page = sub_key
             st.rerun()
             
     st.write("---")
@@ -384,17 +440,25 @@ with st.sidebar:
     st.caption(f"พัฒนาสำหรับเตรียมสอบ{exam_cfg['short_name']} © 2026")
 
 # 7. Main View Router
-if st.session_state.current_page in ('exam', 'full_exam'):
+cur_page = st.session_state.current_page
+if cur_page in ('exam', 'full_exam'):
     render_exam_view()
-elif st.session_state.current_page == 'review':
+elif cur_page == 'review':
     render_review_view()
-elif st.session_state.current_page == 'practice':
+elif cur_page == 'practice':
     render_practice_view()
-elif st.session_state.current_page == 'subjective':
-    render_subjective_view()
-elif st.session_state.current_page == 'knowledge':
+elif cur_page == 'subjective_mock':
+    render_subjective_mock_view()
+elif cur_page in SUBJECTIVE_NAV_OPTIONS:
+    meta = SUBJECTIVE_NAV_OPTIONS[cur_page]
+    render_subjective_view(
+        allowed_cat_ids=meta['cats'],
+        section_title=meta['title'],
+        section_subtitle=meta['subtitle'],
+    )
+elif cur_page == 'knowledge':
     render_knowledge_view()
-elif st.session_state.current_page == 'stats':
+elif cur_page == 'stats':
     render_stats_view()
-elif st.session_state.current_page == 'manage':
+elif cur_page == 'manage':
     render_manage_view()
