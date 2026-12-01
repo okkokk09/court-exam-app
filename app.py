@@ -92,11 +92,11 @@ if is_full_page:
 elif is_subjective_page:
     header_html = f'''<div class="app-header" style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%); border-left: 5px solid #818cf8;">
 <div>
-<h1 style="color: #ffffff;">✍️ สนามฝึกข้อเขียนอัตนัย (Subjective Exam Lab - 100 คะแนน)</h1>
-<p style="color: #c7d2fe;">SQL Query Lab (SQLite) • ER-Diagram & System Design (Mermaid.js) • Code & Security Vulnerability Fix (OWASP)</p>
+<h1 style="color: #ffffff;">✍️ สนามฝึกข้อเขียนอัตนัย ครบ 8 หมวด 80 ข้อ (100 คะแนน)</h1>
+<p style="color: #c7d2fe;">ภาษา Python • ขั้นตอนวิธี • Web/Mobile • Framework • SQL Lab (SQLite) • ERD/UML (Mermaid.js) • Testing & OWASP Security</p>
 </div>
 <div style="text-align: right;">
-<span class="nav-badge" style="background: rgba(129, 140, 248, 0.25); border-color: #818cf8; color: #e0e7ff;">SUBJECTIVE 100 PTS</span>
+<span class="nav-badge" style="background: rgba(129, 140, 248, 0.25); border-color: #818cf8; color: #e0e7ff;">SUBJECTIVE 80 Qs</span>
 </div>
 </div>'''
 elif is_knowledge_page:
@@ -183,8 +183,8 @@ with st.sidebar:
 </div>''', unsafe_allow_html=True)
     elif is_subjective_page:
         st.markdown(f'''<div style="background: #eef2ff; border: 1.5px solid #6366f1; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; text-align: center;">
-<div style="font-weight: 700; color: #4338ca; font-size: 0.88rem;">✍️ ฝึกข้อเขียนอัตนัย (100 คะแนน)</div>
-<div style="font-size: 0.78rem; color: #64748b; margin-top: 3px;">SQL Lab • ERD Design • Code Fix</div>
+<div style="font-weight: 700; color: #4338ca; font-size: 0.88rem;">✍️ ข้อเขียนอัตนัย 8 หมวด (80 ข้อ)</div>
+<div style="font-size: 0.78rem; color: #64748b; margin-top: 3px;">Python • SQL Lab • ERD/UML • OWASP</div>
 </div>''', unsafe_allow_html=True)
     elif is_knowledge_page:
         st.markdown(f'''<div style="background: #f0fdf4; border: 1.5px solid #22c55e; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; text-align: center;">

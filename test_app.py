@@ -499,6 +499,46 @@ class TestQuizApp(unittest.TestCase):
         self.assertEqual(cat8_found, 15, "Must have exactly 15 scenario questions mapped to Category 8 (Programming)")
         self.assertEqual(cat9_found, 15, "Must have exactly 15 scenario questions mapped to Category 9 (Systems & Security)")
 
+    def test_subjective_8_categories_80_questions(self):
+        import ast
+        import views.subjective_view as subj_view
+
+        all_q = subj_view.load_subjective_questions()
+        self.assertEqual(len(all_q), 80, "Must have exactly 80 subjective questions (8 categories x 10)")
+
+        by_cat = {}
+        for q in all_q:
+            by_cat.setdefault(q['category_id'], []).append(q)
+            self.assertTrue(len(q['title']) > 0)
+            self.assertTrue(len(q['prompt']) > 0)
+            self.assertTrue(len(q['solution_code']) > 0)
+            self.assertTrue(len(q['solution_explanation']) > 0)
+            self.assertGreaterEqual(len(q['key_points']), 2)
+            if q['solution_code_lang'] == 'python':
+                ast.parse(q['solution_code'])
+
+        self.assertEqual(sorted(by_cat.keys()), [1, 2, 3, 4, 5, 6, 7, 8])
+        for cid, items in by_cat.items():
+            self.assertEqual(len(items), 10, f"Category {cid} must have exactly 10 questions")
+            diffs = [x['difficulty'] for x in items]
+            self.assertEqual(diffs, sorted(diffs), f"Category {cid} must be ordered from easy to hard")
+
+        # Execute all 10 Category 5 SQL solutions against in-memory OAG SQLite DB
+        conn = subj_view.create_oag_sample_db()
+        for q in by_cat[5]:
+            df, err = subj_view.run_custom_query(conn, q['solution_code'])
+            self.assertIsNone(err, f"SQL error in {q['id']}: {err}")
+            self.assertFalse(df.empty, f"SQL solution in {q['id']} should return non-empty result")
+        conn.close()
+
+        # Verify syntax & security checkers
+        ok_syn, _ = subj_view.check_python_syntax("def f(x):\n    return x + 1\n")
+        self.assertTrue(ok_syn)
+        bad_syn, _ = subj_view.check_python_syntax("def f(x)\n    return x")
+        self.assertFalse(bad_syn)
+        ok_sqli, _ = subj_view.check_security_patterns("SUB_8_03", "cursor.execute('SELECT * FROM cases WHERE id = ?', (cid,))")
+        self.assertTrue(ok_sqli)
+
 if __name__ == '__main__':
     unittest.main()
 
