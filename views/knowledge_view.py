@@ -236,6 +236,7 @@ def render_knowledge_view():
                 st.session_state.pending_practice_cat_id = target_cat_id
                 st.session_state.app_mode = "exam"
                 st.session_state.current_page = "practice"
-                st.switch_page("pages/2_exam.py")
+                nav_pages = st.session_state.get("_nav_pages", {})
+                st.switch_page(nav_pages.get("exam", "pages/2_exam.py"))
 
     st.caption("💡 แหล่งข้อมูลจัดทำเพื่อเตรียมสอบตำแหน่งนักวิชาการคอมพิวเตอร์ปฏิบัติการ สำนักงานอัยการสูงสุด (สามารถวางตัวบทเต็มจากกฤษฎีกาลงในไฟล์ `knowledge_base/` ได้ทันที)")

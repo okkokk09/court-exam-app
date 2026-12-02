@@ -124,12 +124,14 @@ def render_portal_view():
         if st.button("📖\nติว", use_container_width=True, key="home_btn_study"):
             st.session_state.app_mode = "study"
             st.session_state.study_page = "knowledge"
-            st.switch_page("pages/1_study.py")
+            nav_pages = st.session_state.get("_nav_pages", {})
+            st.switch_page(nav_pages.get("study", "pages/1_study.py"))
 
     with col_right:
         if st.button("✍️\nสอบ", use_container_width=True, key="home_btn_exam"):
             st.session_state.app_mode = "exam"
-            st.switch_page("pages/2_exam.py")
+            nav_pages = st.session_state.get("_nav_pages", {})
+            st.switch_page(nav_pages.get("exam", "pages/2_exam.py"))
 
     st.markdown(
         '<div class="home-footer">เลือก <b>ติว</b> เพื่ออ่านตัวบทกฎหมาย & เช็คลิสต์ • เลือก <b>สอบ</b> เพื่อทำข้อสอบปรนัย 9 หมวด & อัตนัย 8 หมวด</div>',

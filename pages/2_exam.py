@@ -120,29 +120,8 @@ cur_page = st.session_state.current_page
 is_full_page = (cur_page == 'full_exam') or (st.session_state.get('exam_active') and st.session_state.get('exam_mode') == 'full_simulation')
 is_subjective_page = (cur_page in SUBJECTIVE_NAV_OPTIONS)
 
-if is_full_page:
-    page_title = f"จำลองสอบจริงเต็มรูปแบบ {exam_cfg['short_name']} (200 คะแนน 180 นาที)"
-    page_icon = "🏆"
-elif is_subjective_page:
-    page_title = f"สนามฝึกข้อเขียนอัตนัย 100 คะแนน | {exam_cfg['short_name']}"
-    page_icon = "✍️"
-elif is_com_subj:
-    page_title = f"{exam_cfg['name']} | วิชา{exam_cfg['computer_label']}"
-    page_icon = "💻"
-else:
-    page_title = f"{exam_cfg['name']} | วิชา{exam_cfg['law_label']}"
-    page_icon = "⚖️"
-
-st.set_page_config(
-    page_title=page_title,
-    page_icon=page_icon,
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
 current_theme = st.session_state.get('selected_theme', 'court_navy')
 st.markdown(styles.get_custom_css(current_theme), unsafe_allow_html=True)
-st.markdown("<style>[data-testid='stSidebarNav'] { display: none !important; }</style>", unsafe_allow_html=True)
 
 # Header Banner
 if is_full_page:
@@ -226,7 +205,8 @@ with st.sidebar:
             st.session_state.confirm_back_home = True
         else:
             st.session_state.app_mode = "home"
-            st.switch_page("app.py")
+            nav_pages = st.session_state.get("_nav_pages", {})
+            st.switch_page(nav_pages.get("home", "app.py"))
 
     if st.session_state.get('confirm_back_home', False):
         st.warning("⚠️ กำลังสอบอยู่ ต้องการออกกลับหน้าหลักหรือไม่?")
@@ -236,7 +216,8 @@ with st.sidebar:
                 st.session_state.exam_active = False
                 st.session_state.confirm_back_home = False
                 st.session_state.app_mode = "home"
-                st.switch_page("app.py")
+                nav_pages = st.session_state.get("_nav_pages", {})
+                st.switch_page(nav_pages.get("home", "app.py"))
         with cp2:
             if st.button("ยกเลิก", use_container_width=True, key="btn_confirm_home_no"):
                 st.session_state.confirm_back_home = False
@@ -324,7 +305,8 @@ with st.sidebar:
     if st.button("📖 สลับไปหน้าติว & คลังกฎหมาย", type="secondary", use_container_width=True, key="btn_go_study_from_exam"):
         if not (st.session_state.get('exam_active', False) and not st.session_state.get('exam_submitted', False)):
             st.session_state.app_mode = "study"
-            st.switch_page("pages/1_study.py")
+            nav_pages = st.session_state.get("_nav_pages", {})
+            st.switch_page(nav_pages.get("study", "pages/1_study.py"))
         else:
             st.warning("⚠️ กรุณาส่งหรือยกเลิกข้อสอบก่อนสลับหน้า")
 

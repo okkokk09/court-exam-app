@@ -41,29 +41,14 @@ if study_page not in STUDY_NAV_OPTIONS:
     study_page = 'knowledge'
     st.session_state.study_page = 'knowledge'
 
-if study_page == 'checklist':
-    page_title = f"เช็คลิสต์การอ่าน (Study Tracker) | {exam_cfg['short_name']}"
-    page_icon = "📋"
-else:
-    page_title = f"คลังตัวบทกฎหมาย & จุดจำ | {exam_cfg['short_name']}"
-    page_icon = "📚"
-
-st.set_page_config(
-    page_title=page_title,
-    page_icon=page_icon,
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
 current_theme = st.session_state.get('selected_theme', 'court_navy')
 st.markdown(styles.get_custom_css(current_theme), unsafe_allow_html=True)
-# ซ่อนเมนู multi-page อัตโนมัติของ Streamlit เพื่อใช้ปุ่ม "🏠 กลับหน้าหลัก" ที่สะอาดกว่า
-st.markdown("<style>[data-testid='stSidebarNav'] { display: none !important; }</style>", unsafe_allow_html=True)
 
 with st.sidebar:
     if st.button("🏠 กลับหน้าหลัก", use_container_width=True, key="btn_back_home_study"):
         st.session_state.app_mode = "home"
-        st.switch_page("app.py")
+        nav_pages = st.session_state.get("_nav_pages", {})
+        st.switch_page(nav_pages.get("home", "app.py"))
 
     st.write("---")
     st.markdown(f'''<div style="text-align: center; padding: 4px 0 12px 0;">
@@ -94,7 +79,8 @@ with st.sidebar:
     st.write("---")
     if st.button("✍️ สลับไปหน้าสอบ", type="secondary", use_container_width=True, key="btn_go_exam_from_study"):
         st.session_state.app_mode = "exam"
-        st.switch_page("pages/2_exam.py")
+        nav_pages = st.session_state.get("_nav_pages", {})
+        st.switch_page(nav_pages.get("exam", "pages/2_exam.py"))
 
     st.write("---")
     st.markdown("**🎨 เลือกธีมสีหน้าจอ (Theme):**")
