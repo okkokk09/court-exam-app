@@ -586,6 +586,50 @@ class TestQuizApp(unittest.TestCase):
         self.assertEqual(restored['total_exams'], 1)
         self.assertEqual(restored['max_score'], 82.5)
 
+    def test_study_checklist_crud_and_backup(self):
+        import views.checklist_view as chk_view
+        self.assertTrue(callable(chk_view.render_checklist_view))
+
+        # 1. Verify automatic seeding of all 78 topics (50 objective + 28 subjective)
+        items = db.get_study_checklist(username='เฟิส')
+        self.assertEqual(len(items), 78, "Must seed exactly 78 checklist topics")
+        obj_items = [i for i in items if i['part'] == 'objective']
+        sub_items = [i for i in items if i['part'] == 'subjective']
+        self.assertEqual(len(obj_items), 50, "Must have 50 objective topics (9 categories)")
+        self.assertEqual(len(sub_items), 28, "Must have 28 subjective topics (5 categories)")
+
+        # Verify distinct category counts
+        self.assertEqual(len({i['category'] for i in obj_items}), 9)
+        self.assertEqual(len({i['category'] for i in sub_items}), 5)
+
+        # 2. Toggle completion and save note
+        db.update_study_checklist_item('MCQ_01_01', is_completed=True, note='จำ ม.6 อสส. รักษาการ', username='เฟิส')
+        db.update_study_checklist_item('SUB_05_05', is_completed=True, note='Parameterized Query ใช้ ? / %s', username='เฟิส')
+
+        summary = db.get_study_checklist_summary(username='เฟิส')
+        self.assertEqual(summary['done_all'], 2)
+        self.assertEqual(summary['done_objective'], 1)
+        self.assertEqual(summary['done_subjective'], 1)
+        self.assertGreater(summary['pct_all'], 0.0)
+
+        # 3. Export -> Reset -> Import round-trip
+        backup = db.export_user_data(username='เฟิส')
+        self.assertEqual(backup['summary']['total_checklist_items'], 78)
+        self.assertEqual(backup['summary']['completed_checklist_items'], 2)
+
+        db.reset_all_statistics(username='เฟิส')
+        after_reset = db.get_study_checklist_summary(username='เฟิส')
+        self.assertEqual(after_reset['total_all'], 78, "Topics must remain seeded after reset")
+        self.assertEqual(after_reset['done_all'], 0, "Completion must be cleared after reset")
+
+        ok, msg = db.import_user_data(backup, username='เฟิส')
+        self.assertTrue(ok, msg)
+        restored_sum = db.get_study_checklist_summary(username='เฟิส')
+        self.assertEqual(restored_sum['done_all'], 2)
+        restored_map = {i['id']: i for i in db.get_study_checklist(username='เฟิส')}
+        self.assertEqual(restored_map['MCQ_01_01']['note'], 'จำ ม.6 อสส. รักษาการ')
+        self.assertEqual(restored_map['SUB_05_05']['is_completed'], 1)
+
 if __name__ == '__main__':
     unittest.main()
 

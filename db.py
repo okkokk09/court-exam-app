@@ -167,6 +167,22 @@ def init_db():
     )
     ''')
 
+    # 6. Study checklist table (เช็คลิสต์เตรียมสอบ ภาค ข. 200 คะแนน)
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS study_checklist (
+        id TEXT,
+        username TEXT DEFAULT 'เฟิส',
+        part TEXT NOT NULL,
+        category TEXT NOT NULL,
+        topic TEXT NOT NULL,
+        sort_order INTEGER DEFAULT 0,
+        is_completed INTEGER DEFAULT 0,
+        note TEXT DEFAULT '',
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (username, id)
+    )
+    ''')
+
     # Migrate legacy 'User 1' -> 'เฟิส' and 'User 2' -> 'ก้อง'
     try:
         cursor.execute("UPDATE exam_sessions SET username = 'เฟิส' WHERE username = 'User 1'")
@@ -181,8 +197,9 @@ def init_db():
     conn.commit()
     conn.close()
     
-    # Seed and sync questions from JSON
+    # Seed and sync questions from JSON + seed study checklist
     seed_questions_if_empty()
+    seed_study_checklist_if_empty(username='เฟิส')
 
 def purge_legacy_court_questions(cursor):
     '''ลบข้อสอบกฎหมายศาลยุติธรรมเดิม (รหัส Q001...) และสถิติ/บุ๊กมาร์กที่ผูกกับข้อเหล่านั้นออกจากฐานข้อมูล'''
@@ -795,19 +812,207 @@ def add_custom_question(category, topic, question, options, answer_index, explan
     conn.close()
     return new_id
 
+# ==============================================================================
+# STUDY CHECKLIST SEED DATA (78 Topics: 50 Objective + 28 Subjective)
+# ==============================================================================
+STUDY_CHECKLIST_SEED = [
+    # === พาร์ทที่ 1: ข้อเขียนแบบปรนัย (100 คะแนน) ===
+    ("MCQ_01_01", "objective", "หมวดที่ 1: พ.ร.บ.องค์กรอัยการและพนักงานอัยการ พ.ศ. 2553", "บททั่วไป: ผู้รักษาการ (อสส.) และหลักเกณฑ์การออกประกาศ/ระเบียบ (ม.1–6)"),
+    ("MCQ_01_02", "objective", "หมวดที่ 1: พ.ร.บ.องค์กรอัยการและพนักงานอัยการ พ.ศ. 2553", "องค์ประกอบขององค์กรอัยการ (ก.อ., อสส., พนักงานอัยการอื่น) และสถานะนิติบุคคลของ อส. (ม.7–8)"),
+    ("MCQ_01_03", "objective", "หมวดที่ 1: พ.ร.บ.องค์กรอัยการและพนักงานอัยการ พ.ศ. 2553", "ตำแหน่งพนักงานอัยการ 17 ตำแหน่ง + อัยการอาวุโส และกระบวนการแต่งตั้ง/พ้นจากตำแหน่ง อสส. (ม.9–10)"),
+    ("MCQ_01_04", "objective", "หมวดที่ 1: พ.ร.บ.องค์กรอัยการและพนักงานอัยการ พ.ศ. 2553", "อำนาจหน้าที่และเขตอำนาจในการดำเนินคดีของ อสส., รอง อสส., อธิบดีอัยการภาค และอัยการอื่น (ม.11–15)"),
+    ("MCQ_01_05", "objective", "หมวดที่ 1: พ.ร.บ.องค์กรอัยการและพนักงานอัยการ พ.ศ. 2553", "อำนาจเรียกบุคคลมาให้ถ้อยคำและข้อยกเว้น (ม.16)"),
+    ("MCQ_01_06", "objective", "หมวดที่ 1: พ.ร.บ.องค์กรอัยการและพนักงานอัยการ พ.ศ. 2553", "ความเป็นอิสระในการสั่งคดี การคุ้มครองดุลพินิจ และการสั่งไม่ฟ้องคดีที่กระทบประโยชน์สาธารณะ (ม.21–22)"),
+    ("MCQ_01_07", "objective", "หมวดที่ 1: พ.ร.บ.องค์กรอัยการและพนักงานอัยการ พ.ศ. 2553", "อำนาจหน้าที่ของสำนักงานอัยการสูงสุด 10 ข้อ และการตรวจสอบบัญชีโดย สตง. (ม.23–27)"),
+
+    ("MCQ_02_01", "objective", "หมวดที่ 2: พ.ร.บ.ระเบียบข้าราชการฝ่ายอัยการ พ.ศ. 2553 และที่แก้ไขเพิ่มเติม", "ประเภทข้าราชการฝ่ายอัยการ (ข้าราชการอัยการ vs ข้าราชการธุรการ)"),
+    ("MCQ_02_02", "objective", "หมวดที่ 2: พ.ร.บ.ระเบียบข้าราชการฝ่ายอัยการ พ.ศ. 2553 และที่แก้ไขเพิ่มเติม", "องค์ประกอบ อำนาจหน้าที่ วาระ และมติของคณะกรรมการอัยการ (ก.อ.)"),
+    ("MCQ_02_03", "objective", "หมวดที่ 2: พ.ร.บ.ระเบียบข้าราชการฝ่ายอัยการ พ.ศ. 2553 และที่แก้ไขเพิ่มเติม", "คุณสมบัติทั่วไปและลักษณะต้องห้ามของข้าราชการธุรการ (ม.91) + เงื่อนไขการขอยกเว้น (มติ ก.อ. 4 ใน 5)"),
+    ("MCQ_02_04", "objective", "หมวดที่ 2: พ.ร.บ.ระเบียบข้าราชการฝ่ายอัยการ พ.ศ. 2553 และที่แก้ไขเพิ่มเติม", "การบรรจุ แต่งตั้ง ทดลองปฏิบัติหน้าที่ราชการ การเลื่อนขั้นเงินเดือน และการออกจากราชการ"),
+    ("MCQ_02_05", "objective", "หมวดที่ 2: พ.ร.บ.ระเบียบข้าราชการฝ่ายอัยการ พ.ศ. 2553 และที่แก้ไขเพิ่มเติม", "วินัยและการรักษาวินัย (วินัยร้ายแรง vs ไม่ร้ายแรง), การสอบสวนทางวินัย, โทษทางวินัย 5 สถาน"),
+    ("MCQ_02_06", "objective", "หมวดที่ 2: พ.ร.บ.ระเบียบข้าราชการฝ่ายอัยการ พ.ศ. 2553 และที่แก้ไขเพิ่มเติม", "การอุทธรณ์และการร้องทุกข์ (ระยะเวลาและองค์กรผู้พิจารณา)"),
+
+    ("MCQ_03_01", "objective", "หมวดที่ 3: พ.ร.บ.การรักษาความมั่นคงปลอดภัยไซเบอร์ พ.ศ. 2562", "โครงสร้างและอำนาจหน้าที่ของคณะกรรมการ (กมช., กกม., สกมช.)"),
+    ("MCQ_03_02", "objective", "หมวดที่ 3: พ.ร.บ.การรักษาความมั่นคงปลอดภัยไซเบอร์ พ.ศ. 2562", "หน่วยงานโครงสร้างพื้นฐานสำคัญทางสารสนเทศ (CII) 7 ด้านหลัก และหน้าที่ของหน่วยงาน CII"),
+    ("MCQ_03_03", "objective", "หมวดที่ 3: พ.ร.บ.การรักษาความมั่นคงปลอดภัยไซเบอร์ พ.ศ. 2562", "ระดับของภัยคุกคามทางไซเบอร์ 3 ระดับ (ไม่ร้ายแรง, ร้ายแรง, วิกฤต) และผู้มีอำนาจสั่งการในแต่ละระดับ"),
+    ("MCQ_03_04", "objective", "หมวดที่ 3: พ.ร.บ.การรักษาความมั่นคงปลอดภัยไซเบอร์ พ.ศ. 2562", "การรับมือและมาตรการป้องกัน/แก้ไขภัยคุกคามทางไซเบอร์ (การเข้าถึงข้อมูล, การยึด/อายัดคอมพิวเตอร์, คำสั่งศาล)"),
+    ("MCQ_03_05", "objective", "หมวดที่ 3: พ.ร.บ.การรักษาความมั่นคงปลอดภัยไซเบอร์ พ.ศ. 2562", "บทกำหนดโทษทางอาญาและทางปกครอง (การฝ่าฝืนคำสั่ง, การเปิดเผยข้อมูลที่ล่วงรู้จากการปฏิบัติหน้าที่)"),
+
+    ("MCQ_04_01", "objective", "หมวดที่ 4: พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) และนโยบาย PDPA ของ อส.", "นิยามสำคัญ: ข้อมูลส่วนบุคคล, ข้อมูลอ่อนไหว (Sensitive Data - ม.26), ผู้ควบคุม/ผู้ประมวลผลข้อมูล"),
+    ("MCQ_04_02", "objective", "หมวดที่ 4: พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) และนโยบาย PDPA ของ อส.", "ฐานทางกฎหมายในการประมวลผลข้อมูล (Lawful Basis) 6 ฐาน + ความยินยอม (Consent - ม.19)"),
+    ("MCQ_04_03", "objective", "หมวดที่ 4: พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) และนโยบาย PDPA ของ อส.", "สิทธิของเจ้าของข้อมูลส่วนบุคคล 8 ประการ (แจ้งให้ทราบ, เข้าถึง, โอนย้าย, คัดค้าน, ลบ/ทำลาย, ระงับใช้, แก้ไข, ร้องเรียน)"),
+    ("MCQ_04_04", "objective", "หมวดที่ 4: พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) และนโยบาย PDPA ของ อส.", "หน้าที่ของผู้ควบคุมข้อมูลส่วนบุคคล, การบันทึกรายการ (ROPA), การแจ้งเหตุละเมิดภายใน 72 ชั่วโมง"),
+    ("MCQ_04_05", "objective", "หมวดที่ 4: พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) และนโยบาย PDPA ของ อส.", "เจ้าหน้าที่คุ้มครองข้อมูลส่วนบุคคล (DPO) กรณีที่หน่วยงานรัฐต้องแต่งตั้ง"),
+    ("MCQ_04_06", "objective", "หมวดที่ 4: พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) และนโยบาย PDPA ของ อส.", "ความรับผิดทางแพ่ง (ค่าสินไหมทดแทนเชิงลงโทษไม่เกิน 2 เท่า), โทษอาญา และโทษปรับทางปกครอง"),
+    ("MCQ_04_07", "objective", "หมวดที่ 4: พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) และนโยบาย PDPA ของ อส.", "นโยบายและแนวปฏิบัติการคุ้มครองข้อมูลส่วนบุคคลของสำนักงานอัยการสูงสุด"),
+
+    ("MCQ_05_01", "objective", "หมวดที่ 5: ระเบียบสำนักนายกรัฐมนตรี ว่าด้วยงานสารบรรณ พ.ศ. 2526 และที่แก้ไขเพิ่มเติม", "ชนิดของหนังสือราชการ 6 ชนิด (ภายนอก, ภายใน, ประทับตรา, สั่งการ, ประชาสัมพันธ์, หลักฐาน)"),
+    ("MCQ_05_02", "objective", "หมวดที่ 5: ระเบียบสำนักนายกรัฐมนตรี ว่าด้วยงานสารบรรณ พ.ศ. 2526 และที่แก้ไขเพิ่มเติม", "ชั้นความเร็ว 3 ระดับ (ด่วนที่สุด, ด่วนมาก, ด่วน) และชั้นความลับ (ลับที่สุด, ลับมาก, ลับ)"),
+    ("MCQ_05_03", "objective", "หมวดที่ 5: ระเบียบสำนักนายกรัฐมนตรี ว่าด้วยงานสารบรรณ พ.ศ. 2526 และที่แก้ไขเพิ่มเติม", "การรับ-ส่งหนังสือ, ทะเบียนหนังสือรับ/ส่ง, การลงเลขรับ, การเกษียนหนังสือ"),
+    ("MCQ_05_04", "objective", "หมวดที่ 5: ระเบียบสำนักนายกรัฐมนตรี ว่าด้วยงานสารบรรณ พ.ศ. 2526 และที่แก้ไขเพิ่มเติม", "การเก็บรักษา อายุการเก็บหนังสือ (ปกติไม่น้อยกว่า 10 ปี), การยืม และการทำลายหนังสือราชการ"),
+    ("MCQ_05_05", "objective", "หมวดที่ 5: ระเบียบสำนักนายกรัฐมนตรี ว่าด้วยงานสารบรรณ พ.ศ. 2526 และที่แก้ไขเพิ่มเติม", "งานสารบรรณอิเล็กทรอนิกส์ (ฉบับที่ 4 พ.ศ. 2564): ระบบสารบรรณอิเล็กทรอนิกส์, ลายมือชื่ออิเล็กทรอนิกส์, ไปรษณีย์อิเล็กทรอนิกส์"),
+
+    ("MCQ_06_01", "objective", "หมวดที่ 6: ระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างฯ พ.ศ. 2560", "วิธีการจัดซื้อจัดจ้าง 3 วิธี (ประกาศเชิญชวนทั่วไป, คัดเลือก, เฉพาะเจาะจง) และวงเงินแต่ละวิธี"),
+    ("MCQ_06_02", "objective", "หมวดที่ 6: ระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างฯ พ.ศ. 2560", "การจัดทำแผนการจัดซื้อจัดจ้างประจำปี และการจัดทำร่างขอบเขตของงาน (TOR) / คุณลักษณะเฉพาะ"),
+    ("MCQ_06_03", "objective", "หมวดที่ 6: ระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างฯ พ.ศ. 2560", "องค์ประกอบ หน้าที่ และองค์ประชุมของคณะกรรมการซื้อหรือจ้าง (พิจารณาผล, ตรวจรับพัสดุ, กำหนดราคากลาง)"),
+    ("MCQ_06_04", "objective", "หมวดที่ 6: ระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างฯ พ.ศ. 2560", "การทำสัญญา, หลักประกันการเสนอราคา, หลักประกันสัญญา (ร้อยละ 5), ค่าปรับรายวัน (ร้อยละ 0.01 - 0.20)"),
+    ("MCQ_06_05", "objective", "หมวดที่ 6: ระเบียบกระทรวงการคลังว่าด้วยการจัดซื้อจัดจ้างฯ พ.ศ. 2560", "การตรวจรับพัสดุ, การบริหารสัญญา, การแก้ไขสัญญา, การบอกเลิกสัญญา และการทิ้งงาน"),
+
+    ("MCQ_07_01", "objective", "หมวดที่ 7: นโยบายอัยการสูงสุด โครงสร้าง ยุทธศาสตร์ และแผนปฏิบัติราชการ", "นโยบายการบริหารงานของอัยการสูงสุดคนปัจจุบัน"),
+    ("MCQ_07_02", "objective", "หมวดที่ 7: นโยบายอัยการสูงสุด โครงสร้าง ยุทธศาสตร์ และแผนปฏิบัติราชการ", "วิสัยทัศน์ พันธกิจ ค่านิยม และยุทธศาสตร์ของสำนักงานอัยการสูงสุด"),
+    ("MCQ_07_03", "objective", "หมวดที่ 7: นโยบายอัยการสูงสุด โครงสร้าง ยุทธศาสตร์ และแผนปฏิบัติราชการ", "โครงสร้างการแบ่งส่วนราชการภายใน (ส่วนกลาง และสำนักงานอัยการภาค 1–9)"),
+    ("MCQ_07_04", "objective", "หมวดที่ 7: นโยบายอัยการสูงสุด โครงสร้าง ยุทธศาสตร์ และแผนปฏิบัติราชการ", "อำนาจหน้าที่และภารกิจหลักของสำนักงานอัยการสูงสุด (งานคดี, งานคุ้มครองสิทธิฯ, งานที่ปรึกษากฎหมาย)"),
+    ("MCQ_07_05", "objective", "หมวดที่ 7: นโยบายอัยการสูงสุด โครงสร้าง ยุทธศาสตร์ และแผนปฏิบัติราชการ", "แผนปฏิบัติราชการและแผนพัฒนาดิจิทัลของสำนักงานอัยการสูงสุด"),
+
+    ("MCQ_08_01", "objective", "หมวดที่ 8: ความรู้ในการเขียนคำสั่งให้เครื่องคอมพิวเตอร์ทำงาน", "โครงสร้างข้อมูล (Data Structures): Array, Linked List, Stack, Queue, Tree, Hash Table, Graph"),
+    ("MCQ_08_02", "objective", "หมวดที่ 8: ความรู้ในการเขียนคำสั่งให้เครื่องคอมพิวเตอร์ทำงาน", "อัลกอริทึมพื้นฐาน (Sorting, Searching, Recursion, Big-O Notation)"),
+    ("MCQ_08_03", "objective", "หมวดที่ 8: ความรู้ในการเขียนคำสั่งให้เครื่องคอมพิวเตอร์ทำงาน", "หลักการเขียนโปรแกรมเชิงโครงสร้าง และเชิงวัตถุ (OOP: Encapsulation, Inheritance, Polymorphism, Abstraction)"),
+    ("MCQ_08_04", "objective", "หมวดที่ 8: ความรู้ในการเขียนคำสั่งให้เครื่องคอมพิวเตอร์ทำงาน", "การทำงานของ Compiler, Interpreter, ตัวแปร, ชนิดข้อมูล, Pointer/Reference, Exception Handling"),
+
+    ("MCQ_09_01", "objective", "หมวดที่ 9: ความรู้ด้านระบบงานคอมพิวเตอร์", "สถาปัตยกรรมคอมพิวเตอร์, ฮาร์ดแวร์, ระบบปฏิบัติการ (Windows Server, Linux), Virtualization & Container (Docker)"),
+    ("MCQ_09_02", "objective", "หมวดที่ 9: ความรู้ด้านระบบงานคอมพิวเตอร์", "ระบบเครือข่ายคอมพิวเตอร์: OSI Model 7 Layers, TCP/IP, Subnetting (IPv4/IPv6), Routing, Switching, VLAN, VPN"),
+    ("MCQ_09_03", "objective", "หมวดที่ 9: ความรู้ด้านระบบงานคอมพิวเตอร์", "โปรโตคอลสำคัญ: HTTP/HTTPS, DNS, DHCP, SMTP, SSH, SFTP, SNMP"),
+    ("MCQ_09_04", "objective", "หมวดที่ 9: ความรู้ด้านระบบงานคอมพิวเตอร์", "Cloud Computing (IaaS, PaaS, SaaS, Public/Private/Hybrid Cloud) และระบบสำรองข้อมูล (Backup & DR: RPO/RTO)"),
+    ("MCQ_09_05", "objective", "หมวดที่ 9: ความรู้ด้านระบบงานคอมพิวเตอร์", "ความมั่นคงปลอดภัยระบบเครือข่าย (Firewall, IDS/IPS, WAF, Zero Trust, Cryptography, SSL/TLS, PKI)"),
+    ("MCQ_09_06", "objective", "หมวดที่ 9: ความรู้ด้านระบบงานคอมพิวเตอร์", "หลักเกณฑ์ราคากลางและคุณลักษณะพื้นฐานครุภัณฑ์คอมพิวเตอร์ (MDES) สำหรับเขียน TOR"),
+
+    # === พาร์ทที่ 2: ข้อเขียนแบบอัตนัย (100 คะแนน) ===
+    ("SUB_01_01", "subjective", "หมวดที่ 1: หลักการเขียนโปรแกรมและการพัฒนาโปรแกรมประยุกต์", "การเขียน Flowchart (สัญลักษณ์มาตรฐาน) และ Pseudocode จากโจทย์ปัญหา"),
+    ("SUB_01_02", "subjective", "หมวดที่ 1: หลักการเขียนโปรแกรมและการพัฒนาโปรแกรมประยุกต์", "การเขียนโค้ดด้วยมือ (Python / JavaScript): การจัดการ String, List/Dict, Loop, Function, File I/O"),
+    ("SUB_01_03", "subjective", "หมวดที่ 1: หลักการเขียนโปรแกรมและการพัฒนาโปรแกรมประยุกต์", "สถาปัตยกรรม Web Application (Client-Server, MVC/MVT, Stateless vs Stateful)"),
+    ("SUB_01_04", "subjective", "หมวดที่ 1: หลักการเขียนโปรแกรมและการพัฒนาโปรแกรมประยุกต์", "การออกแบบและใช้งาน RESTful API (HTTP Methods, Status Codes, JSON, JWT Authentication)"),
+    ("SUB_01_05", "subjective", "หมวดที่ 1: หลักการเขียนโปรแกรมและการพัฒนาโปรแกรมประยุกต์", "โครงสร้างการทำงานของ Framework (Django/Flask และ React/Vue.js)"),
+
+    ("SUB_02_01", "subjective", "หมวดที่ 2: ภาษาจัดการฐานข้อมูลและ DBMS", "คำสั่ง SQL DDL (CREATE, ALTER, DROP, Constraints: PK, FK, UNIQUE, NOT NULL, CHECK)"),
+    ("SUB_02_02", "subjective", "หมวดที่ 2: ภาษาจัดการฐานข้อมูลและ DBMS", "คำสั่ง SQL DML (SELECT, INSERT, UPDATE, DELETE)"),
+    ("SUB_02_03", "subjective", "หมวดที่ 2: ภาษาจัดการฐานข้อมูลและ DBMS", "การเชื่อมตาราง (INNER JOIN, LEFT JOIN, RIGHT JOIN, FULL JOIN, SELF JOIN)"),
+    ("SUB_02_04", "subjective", "หมวดที่ 2: ภาษาจัดการฐานข้อมูลและ DBMS", "การจัดกลุ่มและฟังก์ชัน (GROUP BY, HAVING, COUNT, SUM, AVG, MIN, MAX, CASE WHEN)"),
+    ("SUB_02_05", "subjective", "หมวดที่ 2: ภาษาจัดการฐานข้อมูลและ DBMS", "Subquery, CTE (WITH), View, Index (B-Tree vs Hash) และ Stored Procedure / Trigger"),
+    ("SUB_02_06", "subjective", "หมวดที่ 2: ภาษาจัดการฐานข้อมูลและ DBMS", "Transaction Management & ACID Properties (COMMIT, ROLLBACK, Isolation Levels, Deadlock)"),
+
+    ("SUB_03_01", "subjective", "หมวดที่ 3: การออกแบบและบริหารจัดการฐานข้อมูล", "การวิเคราะห์ Business Rules เพื่อหา Entities, Attributes และ Relationships"),
+    ("SUB_03_02", "subjective", "หมวดที่ 3: การออกแบบและบริหารจัดการฐานข้อมูล", "การวาด ER-Diagram (Chen Notation / Crow's Foot Notation) ระบุ PK, FK และ Cardinality (1:1, 1:N, M:N)"),
+    ("SUB_03_03", "subjective", "หมวดที่ 3: การออกแบบและบริหารจัดการฐานข้อมูล", "การแตกความสัมพันธ์ M:N เป็น Associative Entity (ตารางเชื่อม)"),
+    ("SUB_03_04", "subjective", "หมวดที่ 3: การออกแบบและบริหารจัดการฐานข้อมูล", "การทำ Normalization (1NF, 2NF, 3NF) เพื่อลดความซ้ำซ้อนและแก้ Anomaly"),
+    ("SUB_03_05", "subjective", "หมวดที่ 3: การออกแบบและบริหารจัดการฐานข้อมูล", "การจัดทำ Data Dictionary (ชื่อฟิลด์, Data Type, Size, Key, Constraint, คำอธิบาย)"),
+
+    ("SUB_04_01", "subjective", "หมวดที่ 4: การวิเคราะห์และออกแบบระบบสารสนเทศ (SA)", "วงจรชีวิตการพัฒนาระบบ (SDLC): Waterfall, Agile/Scrum, Spiral, Iterative"),
+    ("SUB_04_02", "subjective", "หมวดที่ 4: การวิเคราะห์และออกแบบระบบสารสนเทศ (SA)", "การวิเคราะห์ความต้องการ (Functional vs Non-Functional Requirements)"),
+    ("SUB_04_03", "subjective", "หมวดที่ 4: การวิเคราะห์และออกแบบระบบสารสนเทศ (SA)", "การเขียน Data Flow Diagram (DFD): Context Diagram (Level 0) และ Level 1"),
+    ("SUB_04_04", "subjective", "หมวดที่ 4: การวิเคราะห์และออกแบบระบบสารสนเทศ (SA)", "การเขียน Use Case Diagram (Actor, Use Case, Include, Extend) และ Use Case Specification"),
+    ("SUB_04_05", "subjective", "หมวดที่ 4: การวิเคราะห์และออกแบบระบบสารสนเทศ (SA)", "การออกแบบ Sequence Diagram และ Activity Diagram เบื้องต้น"),
+
+    ("SUB_05_01", "subjective", "หมวดที่ 5: การทดสอบ การบำรุงรักษา และความมั่นคงปลอดภัยในการพัฒนาระบบ", "ระดับการทดสอบระบบ: Unit Testing, Integration Testing, System Testing, UAT"),
+    ("SUB_05_02", "subjective", "หมวดที่ 5: การทดสอบ การบำรุงรักษา และความมั่นคงปลอดภัยในการพัฒนาระบบ", "เทคนิคการทดสอบ: Black-box Testing (Equivalence Partitioning, Boundary Value) vs White-box Testing"),
+    ("SUB_05_03", "subjective", "หมวดที่ 5: การทดสอบ การบำรุงรักษา และความมั่นคงปลอดภัยในการพัฒนาระบบ", "ประเภทการบำรุงรักษาระบบ (Maintenance): Corrective, Adaptive, Perfective, Preventive"),
+    ("SUB_05_04", "subjective", "หมวดที่ 5: การทดสอบ การบำรุงรักษา และความมั่นคงปลอดภัยในการพัฒนาระบบ", "การปรับปรุงประสิทธิภาพระบบ (Performance Tuning): Query Optimization, Indexing, Caching, Load Balancing"),
+    ("SUB_05_05", "subjective", "หมวดที่ 5: การทดสอบ การบำรุงรักษา และความมั่นคงปลอดภัยในการพัฒนาระบบ", "การป้องกันช่องโหว่ SQL Injection (Parameterized Query / Prepared Statement)"),
+    ("SUB_05_06", "subjective", "หมวดที่ 5: การทดสอบ การบำรุงรักษา และความมั่นคงปลอดภัยในการพัฒนาระบบ", "การป้องกันช่องโหว่ Cross-Site Scripting / XSS (Input Validation และ Output Encoding)"),
+    ("SUB_05_07", "subjective", "หมวดที่ 5: การทดสอบ การบำรุงรักษา และความมั่นคงปลอดภัยในการพัฒนาระบบ", "การป้องกันช่องโหว่ CSRF, Broken Authentication และ Sensitive Data Exposure (bcrypt/Argon2)"),
+]
+
+def seed_study_checklist_if_empty(username='เฟิส'):
+    '''Seed หัวข้อเช็คลิสต์เตรียมสอบ 78 หัวข้อลงตาราง study_checklist อัตโนมัติเมื่อตารางของผู้ใช้ยังว่าง'''
+    user = username or 'เฟิส'
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('SELECT COUNT(*) as cnt FROM study_checklist WHERE username = ?', (user,))
+    row = cursor.fetchone()
+    if row and row['cnt'] == 0:
+        now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        for idx, (item_id, part, category, topic) in enumerate(STUDY_CHECKLIST_SEED, start=1):
+            cursor.execute('''
+            INSERT OR IGNORE INTO study_checklist (id, username, part, category, topic, sort_order, is_completed, note, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, 0, '', ?)
+            ''', (item_id, user, part, category, topic, idx, now_iso))
+        conn.commit()
+    conn.close()
+
+def get_study_checklist(username='เฟิส'):
+    '''ดึงรายการเช็คลิสต์เตรียมสอบทั้งหมดของผู้ใช้เรียงตามลำดับ'''
+    user = username or 'เฟิส'
+    seed_study_checklist_if_empty(username=user)
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('''
+    SELECT id, part, category, topic, sort_order, is_completed, note, updated_at
+    FROM study_checklist
+    WHERE username = ?
+    ORDER BY sort_order ASC, id ASC
+    ''', (user,))
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return rows
+
+def update_study_checklist_item(item_id, is_completed=None, note=None, username='เฟิส'):
+    '''อัปเดตสถานะการอ่านจบ (is_completed) และ/หรือ บันทึกโน้ตจุดเน้น (note) ของหัวข้อเช็คลิสต์'''
+    user = username or 'เฟิส'
+    seed_study_checklist_if_empty(username=user)
+    now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    conn = get_connection()
+    cursor = conn.cursor()
+    if is_completed is not None and note is not None:
+        cursor.execute('''
+        UPDATE study_checklist
+        SET is_completed = ?, note = ?, updated_at = ?
+        WHERE username = ? AND id = ?
+        ''', (1 if is_completed else 0, note, now_iso, user, item_id))
+    elif is_completed is not None:
+        cursor.execute('''
+        UPDATE study_checklist
+        SET is_completed = ?, updated_at = ?
+        WHERE username = ? AND id = ?
+        ''', (1 if is_completed else 0, now_iso, user, item_id))
+    elif note is not None:
+        cursor.execute('''
+        UPDATE study_checklist
+        SET note = ?, updated_at = ?
+        WHERE username = ? AND id = ?
+        ''', (note, now_iso, user, item_id))
+    conn.commit()
+    conn.close()
+
+def get_study_checklist_summary(username='เฟิส'):
+    '''คำนวณสรุปความคืบหน้าเช็คลิสต์ (รวมทั้งหมด, พาร์ทปรนัย, พาร์ทอัตนัย)'''
+    items = get_study_checklist(username=username)
+    obj_items = [i for i in items if i['part'] == 'objective']
+    sub_items = [i for i in items if i['part'] == 'subjective']
+
+    total_all = len(items)
+    done_all = sum(1 for i in items if i['is_completed'])
+    total_obj = len(obj_items)
+    done_obj = sum(1 for i in obj_items if i['is_completed'])
+    total_sub = len(sub_items)
+    done_sub = sum(1 for i in sub_items if i['is_completed'])
+
+    return {
+        'total_all': total_all,
+        'done_all': done_all,
+        'pct_all': round((done_all / total_all) * 100, 1) if total_all else 0.0,
+        'total_objective': total_obj,
+        'done_objective': done_obj,
+        'pct_objective': round((done_obj / total_obj) * 100, 1) if total_obj else 0.0,
+        'total_subjective': total_sub,
+        'done_subjective': done_sub,
+        'pct_subjective': round((done_sub / total_sub) * 100, 1) if total_sub else 0.0,
+    }
+
 def reset_all_statistics(username=None):
     conn = get_connection()
     cursor = conn.cursor()
+    now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     if username and username != 'all':
         cursor.execute('DELETE FROM exam_sessions WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
         cursor.execute('DELETE FROM question_stats WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
         cursor.execute('DELETE FROM user_bookmarks WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
         cursor.execute('DELETE FROM subjective_exam_sessions WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
+        cursor.execute('UPDATE study_checklist SET is_completed = 0, note = "", updated_at = ? WHERE username = ?', (now_iso, username))
     else:
         cursor.execute('DELETE FROM exam_sessions')
         cursor.execute('DELETE FROM question_stats')
         cursor.execute('DELETE FROM user_bookmarks')
         cursor.execute('DELETE FROM subjective_exam_sessions')
+        cursor.execute('UPDATE study_checklist SET is_completed = 0, note = "", updated_at = ?', (now_iso,))
     conn.commit()
     conn.close()
 
@@ -920,11 +1125,21 @@ def export_user_data(username='เฟิส'):
     ORDER BY id ASC
     ''', (user, user))
     sub_sessions = [dict(r) for r in cursor.fetchall()]
+
+    # 5. Study checklist
+    cursor.execute('''
+    SELECT id, part, category, topic, sort_order, is_completed, note, updated_at
+    FROM study_checklist
+    WHERE username = ?
+    ORDER BY sort_order ASC, id ASC
+    ''', (user,))
+    checklist_items = [dict(r) for r in cursor.fetchall()]
+    checklist_done = sum(1 for c in checklist_items if c.get('is_completed'))
     
     conn.close()
     
     return {
-        'version': '1.1',
+        'version': '1.2',
         'exported_at': datetime.now().isoformat(),
         'target_exam': 'นักวิชาการคอมพิวเตอร์ปฏิบัติการ สำนักงานอัยการสูงสุด (ภาค ข. 200 คะแนน)',
         'username': user,
@@ -932,16 +1147,19 @@ def export_user_data(username='เฟิส'):
             'total_sessions': len(sessions),
             'total_stats_records': len(stats),
             'total_bookmarks': len(bookmarks),
-            'total_subjective_sessions': len(sub_sessions)
+            'total_subjective_sessions': len(sub_sessions),
+            'total_checklist_items': len(checklist_items),
+            'completed_checklist_items': checklist_done
         },
         'exam_sessions': sessions,
         'question_stats': stats,
         'user_bookmarks': bookmarks,
-        'subjective_exam_sessions': sub_sessions
+        'subjective_exam_sessions': sub_sessions,
+        'study_checklist': checklist_items
     }
 
 def import_user_data(data: dict, username='เฟิส') -> tuple:
-    '''นำเข้าประวัติการสอบ สถิติรายข้อ บุ๊กมาร์ก และประวัติสอบอัตนัยจากข้อมูล JSON'''
+    '''นำเข้าประวัติการสอบ สถิติรายข้อ บุ๊กมาร์ก ประวัติสอบอัตนัย และเช็คลิสต์เตรียมสอบจากข้อมูล JSON'''
     user = username or 'เฟิส'
     if not isinstance(data, dict):
         return False, "รูปแบบไฟล์ข้อมูลไม่ถูกต้อง (ต้องเป็น JSON Object)"
@@ -950,6 +1168,7 @@ def import_user_data(data: dict, username='เฟิส') -> tuple:
     stats = data.get('question_stats', [])
     bookmarks = data.get('user_bookmarks', [])
     sub_sessions = data.get('subjective_exam_sessions', [])
+    checklist_items = data.get('study_checklist', [])
     
     conn = get_connection()
     cursor = conn.cursor()
@@ -1017,10 +1236,30 @@ def import_user_data(data: dict, username='เฟิส') -> tuple:
                 ss.get('time_spent_seconds', 0),
                 ss.get('details_json', '[]')
             ))
+
+        # 5. Import study checklist (Upsert by username + id)
+        for idx, chk in enumerate(checklist_items, start=1):
+            if not chk.get('id'):
+                continue
+            cursor.execute('''
+            INSERT OR REPLACE INTO study_checklist (id, username, part, category, topic, sort_order, is_completed, note, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                chk.get('id'),
+                user,
+                chk.get('part', 'objective'),
+                chk.get('category', ''),
+                chk.get('topic', ''),
+                chk.get('sort_order', idx),
+                1 if chk.get('is_completed') else 0,
+                chk.get('note', ''),
+                chk.get('updated_at', datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+            ))
             
         conn.commit()
         conn.close()
-        return True, f"นำเข้าข้อมูลสำเร็จเรียบร้อย! (ประวัติสอบปรนัย: {len(sessions)} ชุด, อัตนัย: {len(sub_sessions)} ชุด, สถิติสะสม: {len(stats)} ข้อ, บุ๊กมาร์ก: {len(bookmarks)} ข้อ)"
+        chk_done = sum(1 for c in checklist_items if c.get('is_completed'))
+        return True, f"นำเข้าข้อมูลสำเร็จเรียบร้อย! (ปรนัย: {len(sessions)} ชุด, อัตนัย: {len(sub_sessions)} ชุด, สถิติสะสม: {len(stats)} ข้อ, บุ๊กมาร์ก: {len(bookmarks)} ข้อ, เช็คลิสต์อ่านจบ: {chk_done}/{len(checklist_items)} หัวข้อ)"
     except Exception as e:
         conn.rollback()
         conn.close()

@@ -12,6 +12,7 @@ import views.stats_view
 import views.manage_view
 import views.knowledge_view
 import views.subjective_view
+import views.checklist_view
 
 # Ensure hot-reload resilience on Streamlit Cloud
 importlib.reload(db)
@@ -25,6 +26,7 @@ importlib.reload(views.stats_view)
 importlib.reload(views.manage_view)
 importlib.reload(views.knowledge_view)
 importlib.reload(views.subjective_view)
+importlib.reload(views.checklist_view)
 
 from views.exam_view import render_exam_view
 from views.review_view import render_review_view
@@ -33,6 +35,7 @@ from views.stats_view import render_stats_view
 from views.manage_view import render_manage_view
 from views.knowledge_view import render_knowledge_view
 from views.subjective_view import render_subjective_view, render_subjective_mock_view
+from views.checklist_view import render_checklist_view
 
 SUBJECTIVE_NAV_OPTIONS = {
     'subjective_mock': {
@@ -95,10 +98,14 @@ is_com_subj = (cur_subject == 'computer')
 is_full_page = (st.session_state.get('current_page') == 'full_exam') or (st.session_state.get('exam_active') and st.session_state.get('exam_mode') == 'full_simulation')
 is_subjective_page = (st.session_state.get('current_page') in SUBJECTIVE_NAV_OPTIONS)
 is_knowledge_page = (st.session_state.get('current_page') == 'knowledge')
+is_checklist_page = (st.session_state.get('current_page') == 'checklist')
 
 if is_full_page:
     page_title = f"จำลองสอบจริงเต็มรูปแบบ {exam_cfg['short_name']} (200 คะแนน 180 นาที)"
     page_icon = "🏆"
+elif is_checklist_page:
+    page_title = f"เช็คลิสต์เตรียมสอบ (Study Tracker) | {exam_cfg['short_name']}"
+    page_icon = "📋"
 elif is_subjective_page:
     page_title = f"สนามฝึกข้อเขียนอัตนัย 100 คะแนน | {exam_cfg['short_name']}"
     page_icon = "✍️"
@@ -132,6 +139,16 @@ if is_full_page:
 </div>
 <div style="text-align: right;">
 <span class="nav-badge" style="background: rgba(212, 175, 55, 0.25); border-color: #d4af37; color: #fef08a;">FULL EXAM 200 PTS</span>
+</div>
+</div>'''
+elif is_checklist_page:
+    header_html = f'''<div class="app-header" style="background: linear-gradient(135deg, #0f172a 0%, #0f766e 50%, #0d9488 100%); border-left: 5px solid #5eead4;">
+<div>
+<h1 style="color: #ffffff;">📋 เช็คลิสต์เตรียมสอบ (Study Tracker — ภาค ข. 200 คะแนน)</h1>
+<p style="color: #ccfbf1;">ติดตามความคืบหน้าการอ่านหนังสือครบ 78 หัวข้อ (ปรนัย 9 หมวด 50 หัวข้อ + อัตนัย 5 หมวด 28 หัวข้อ) พร้อมโน้ตจุดเน้น</p>
+</div>
+<div style="text-align: right;">
+<span class="nav-badge" style="background: rgba(94, 234, 212, 0.22); border-color: #5eead4; color: #f0fdfa;">STUDY TRACKER</span>
 </div>
 </div>'''
 elif is_subjective_page:
@@ -189,7 +206,7 @@ def switch_subject(new_subj):
     st.session_state.review_show_answer = False
 
 # 5. Quick Subject Switcher Buttons (Top Toolbar - Only shown for single-subject pages)
-if not is_full_page and not is_subjective_page and not is_knowledge_page:
+if not is_full_page and not is_subjective_page and not is_knowledge_page and not is_checklist_page:
     col_btn1, col_btn2, col_blank = st.columns([1.3, 1.3, 2.4])
     with col_btn1:
         law_type = "primary" if not is_com_subj else "secondary"
@@ -209,8 +226,8 @@ if not is_full_page and not is_subjective_page and not is_knowledge_page:
 
 # 6. Sidebar Navigation
 with st.sidebar:
-    sidebar_icon = "🏆" if is_full_page else ("✍️" if is_subjective_page else ("📖" if is_knowledge_page else ("💻" if is_com_subj else exam_cfg['icon'])))
-    sidebar_title = "สอบจริงเต็มรูปแบบ" if is_full_page else ("ข้อเขียนอัตนัย" if is_subjective_page else ("จุดหลอกกฎหมาย" if is_knowledge_page else ("วิชาคอมพิวเตอร์" if is_com_subj else exam_cfg['short_name'])))
+    sidebar_icon = "🏆" if is_full_page else ("📋" if is_checklist_page else ("✍️" if is_subjective_page else ("📖" if is_knowledge_page else ("💻" if is_com_subj else exam_cfg['icon']))))
+    sidebar_title = "สอบจริงเต็มรูปแบบ" if is_full_page else ("เช็คลิสต์เตรียมสอบ" if is_checklist_page else ("ข้อเขียนอัตนัย" if is_subjective_page else ("จุดหลอกกฎหมาย" if is_knowledge_page else ("วิชาคอมพิวเตอร์" if is_com_subj else exam_cfg['short_name']))))
     st.markdown(f'''<div style="text-align: center; padding: 10px 0 16px 0;">
 <div style="font-size: 2.5rem;">{sidebar_icon}</div>
 <h3 style="margin: 4px 0 0 0; color: #1e3a8a;">{sidebar_title}</h3>
@@ -225,6 +242,12 @@ with st.sidebar:
         st.markdown(f'''<div style="background: rgba(212, 175, 55, 0.12); border: 1.5px solid #d4af37; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; text-align: center;">
 <div style="font-weight: 700; color: #d97706; font-size: 0.88rem;">🏆 รวม 2 หมวดวิชา (100 ข้อ)</div>
 <div style="font-size: 0.78rem; color: #64748b; margin-top: 3px;">ข้อ 1-30: {exam_cfg['law_short']} (60 คะแนน)<br>ข้อ 31-100: คอมพิวเตอร์ (140 คะแนน)</div>
+</div>''', unsafe_allow_html=True)
+    elif is_checklist_page:
+        chk_sum = db.get_study_checklist_summary(username='เฟิส')
+        st.markdown(f'''<div style="background: #f0fdfa; border: 1.5px solid #14b8a6; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; text-align: center;">
+<div style="font-weight: 700; color: #0f766e; font-size: 0.88rem;">📋 อ่านจบแล้ว {chk_sum['done_all']}/{chk_sum['total_all']} หัวข้อ ({chk_sum['pct_all']}%)</div>
+<div style="font-size: 0.78rem; color: #64748b; margin-top: 3px;">ปรนัย {chk_sum['done_objective']}/{chk_sum['total_objective']} • อัตนัย {chk_sum['done_subjective']}/{chk_sum['total_subjective']}</div>
 </div>''', unsafe_allow_html=True)
     elif is_subjective_page:
         st.markdown(f'''<div style="background: #eef2ff; border: 1.5px solid #6366f1; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; text-align: center;">
@@ -267,6 +290,7 @@ with st.sidebar:
     st.markdown("**📌 โหมดข้อสอบปรนัย & คลังความรู้ (100 คะแนน):**")
     
     nav_options = {
+        'checklist': '📋 เช็คลิสต์เตรียมสอบ (Study Tracker)',
         'full_exam': '🏆 สอบจริงเต็มรูปแบบ (Mock Exam 200 คะแนน)',
         'exam': '🏛️ จำลองสอบรายวิชา (Quick Exam)',
         'review': '🔄 ทบทวนข้อผิดซ้ำ (Mistake Bank)',
@@ -441,7 +465,9 @@ with st.sidebar:
 
 # 7. Main View Router
 cur_page = st.session_state.current_page
-if cur_page in ('exam', 'full_exam'):
+if cur_page == 'checklist':
+    render_checklist_view()
+elif cur_page in ('exam', 'full_exam'):
     render_exam_view()
 elif cur_page == 'review':
     render_review_view()
