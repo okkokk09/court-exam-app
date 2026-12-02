@@ -739,7 +739,7 @@ class TestQuizApp(unittest.TestCase):
 
         # Verify Streamlit Multi-page files exist
         base_dir = os.path.dirname(__file__)
-        for rel_path in ('app.py', os.path.join('pages', '1_ติว.py'), os.path.join('pages', '2_สอบ.py')):
+        for rel_path in ('app.py', os.path.join('pages', '1_study.py'), os.path.join('pages', '2_exam.py')):
             self.assertTrue(os.path.exists(os.path.join(base_dir, rel_path)), f"Missing multipage file: {rel_path}")
 
         # 2. All 7 knowledge_base files exist, map to valid OAG categories, and have template + `> 💡`

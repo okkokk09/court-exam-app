@@ -94,7 +94,7 @@ with st.sidebar:
     st.write("---")
     if st.button("✍️ สลับไปหน้าสอบ", type="secondary", use_container_width=True, key="btn_go_exam_from_study"):
         st.session_state.app_mode = "exam"
-        st.switch_page("pages/2_สอบ.py")
+        st.switch_page("pages/2_exam.py")
 
     st.write("---")
     st.markdown("**🎨 เลือกธีมสีหน้าจอ (Theme):**")

@@ -52,11 +52,11 @@ def render_portal_view():
         letter-spacing: 0.4px;
         margin-bottom: 12px;
     }
-    .home-title {
-        font-size: 1.75rem;
-        font-weight: 700;
-        color: #0F172A;
-        margin: 0;
+    .home-title, h1.home-title {
+        font-size: 1.85rem !important;
+        font-weight: 700 !important;
+        color: #0F172A !important;
+        margin: 0 !important;
         letter-spacing: -0.2px;
     }
 
@@ -124,12 +124,12 @@ def render_portal_view():
         if st.button("📖\nติว", use_container_width=True, key="home_btn_study"):
             st.session_state.app_mode = "study"
             st.session_state.study_page = "knowledge"
-            st.switch_page("pages/1_ติว.py")
+            st.switch_page("pages/1_study.py")
 
     with col_right:
         if st.button("✍️\nสอบ", use_container_width=True, key="home_btn_exam"):
             st.session_state.app_mode = "exam"
-            st.switch_page("pages/2_สอบ.py")
+            st.switch_page("pages/2_exam.py")
 
     st.markdown(
         '<div class="home-footer">เลือก <b>ติว</b> เพื่ออ่านตัวบทกฎหมาย & เช็คลิสต์ • เลือก <b>สอบ</b> เพื่อทำข้อสอบปรนัย 9 หมวด & อัตนัย 8 หมวด</div>',

@@ -324,7 +324,7 @@ with st.sidebar:
     if st.button("📖 สลับไปหน้าติว & คลังกฎหมาย", type="secondary", use_container_width=True, key="btn_go_study_from_exam"):
         if not (st.session_state.get('exam_active', False) and not st.session_state.get('exam_submitted', False)):
             st.session_state.app_mode = "study"
-            st.switch_page("pages/1_ติว.py")
+            st.switch_page("pages/1_study.py")
         else:
             st.warning("⚠️ กรุณาส่งหรือยกเลิกข้อสอบก่อนสลับหน้า")
 
