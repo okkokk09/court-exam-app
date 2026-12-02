@@ -447,6 +447,7 @@ def render_backup_restore_section():
         st.caption(
             f"📦 รวม: ปรนัย {backup_data['summary']['total_sessions']} ครั้ง | "
             f"อัตนัย {backup_data['summary'].get('total_subjective_sessions', 0)} ครั้ง | "
+            f"ฝึกอัตนัยรายข้อ {backup_data['summary'].get('total_subjective_attempts', 0)} ครั้ง | "
             f"สถิติสะสม {backup_data['summary']['total_stats_records']} ข้อ | "
             f"บุ๊กมาร์ก {backup_data['summary']['total_bookmarks']} ข้อ | "
             f"เช็คลิสต์อ่านจบ {backup_data['summary'].get('completed_checklist_items', 0)}/{backup_data['summary'].get('total_checklist_items', 0)} หัวข้อ"

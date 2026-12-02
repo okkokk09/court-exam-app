@@ -630,6 +630,141 @@ class TestQuizApp(unittest.TestCase):
         self.assertEqual(restored_map['MCQ_01_01']['note'], 'จำ ม.6 อสส. รักษาการ')
         self.assertEqual(restored_map['SUB_05_05']['is_completed'], 1)
 
+    def test_subjective_exam_bank_json(self):
+        import views.subjective_bank_view as bank_view
+
+        self.assertTrue(callable(bank_view.render_subjective_bank_view))
+        items = bank_view.load_subjective_bank()
+        self.assertEqual(len(items), 8, "Initial subjective_exam_bank.json must have 8 questions")
+
+        ids = [q['id'] for q in items]
+        self.assertEqual(len(ids), len(set(ids)), "All question IDs must be unique")
+
+        required_fields = ('id', 'category', 'difficulty', 'question', 'model_answer', 'explanation')
+        for q in items:
+            for field in required_fields:
+                self.assertTrue(q.get(field), f"Missing or empty field '{field}' in {q.get('id')}")
+            self.assertIn(q['category_id'], range(1, 9))
+            self.assertIn(q['difficulty_level'], (1, 2, 3))
+
+        # Test filtering by category, difficulty, and status
+        cat1 = bank_view.filter_bank(items, cat_id=1)
+        self.assertEqual(len(cat1), 2)
+        hard_qs = bank_view.filter_bank(items, diff_level=3)
+        self.assertEqual(len(hard_qs), 2)
+
+        mock_status_map = {
+            'SUBJ-1.1-05': {'status': 'needs_review'},
+            'SUBJ-1.1-06': {'status': 'mastered'},
+        }
+        new_qs = bank_view.filter_bank(items, status='new', status_map=mock_status_map)
+        self.assertEqual(len(new_qs), 6)
+        review_qs = bank_view.filter_bank(items, status='needs_review', status_map=mock_status_map)
+        self.assertEqual([q['id'] for q in review_qs], ['SUBJ-1.1-05'])
+
+    def test_subjective_attempts_crud_and_backup(self):
+        # 1. Save two attempts for the same question: needs_review -> mastered
+        aid1 = db.save_subjective_attempt(
+            question_id='SUBJ-1.1-05',
+            answer_text='def find_max(nums): pass',
+            time_spent_seconds=320,
+            self_status='needs_review',
+            username='เฟิส',
+        )
+        self.assertIsNotNone(aid1)
+        aid2 = db.save_subjective_attempt(
+            question_id='SUBJ-1.1-05',
+            answer_text='def find_max(nums):\n    if not nums: return None\n    m = nums[0]\n    for x in nums[1:]:\n        if x > m: m = x\n    return m',
+            time_spent_seconds=410,
+            self_status='mastered',
+            username='เฟิส',
+        )
+        self.assertGreater(aid2, aid1)
+
+        db.save_subjective_attempt(
+            question_id='SUBJ-5-09',
+            answer_text='1. Indexing 2. Redis Caching',
+            time_spent_seconds=600,
+            self_status='needs_review',
+            username='เฟิส',
+        )
+
+        # 2. Verify latest status wins and summary counts are accurate
+        smap = db.get_subjective_attempt_status_map(username='เฟิส')
+        self.assertEqual(smap['SUBJ-1.1-05']['status'], 'mastered')
+        self.assertEqual(smap['SUBJ-1.1-05']['attempts'], 2)
+        self.assertEqual(smap['SUBJ-1.1-05']['last_time_seconds'], 410)
+        self.assertEqual(smap['SUBJ-5-09']['status'], 'needs_review')
+
+        summary = db.get_subjective_attempt_summary(username='เฟิส')
+        self.assertEqual(summary['practiced_questions'], 2)
+        self.assertEqual(summary['mastered'], 1)
+        self.assertEqual(summary['needs_review'], 1)
+        self.assertEqual(summary['total_attempts'], 3)
+
+        hist = db.get_subjective_attempt_history(question_id='SUBJ-1.1-05', username='เฟิส')
+        self.assertEqual(len(hist), 2)
+        self.assertEqual(hist[0]['self_status'], 'mastered')
+
+        # 3. Export -> Reset -> Import round-trip
+        backup = db.export_user_data(username='เฟิส')
+        self.assertEqual(backup['summary']['total_subjective_attempts'], 3)
+        self.assertEqual(len(backup['subjective_attempts']), 3)
+
+        db.reset_all_statistics(username='เฟิส')
+        self.assertEqual(db.get_subjective_attempt_summary(username='เฟิส')['total_attempts'], 0)
+
+        ok, msg = db.import_user_data(backup, username='เฟิส')
+        self.assertTrue(ok, msg)
+        restored_sum = db.get_subjective_attempt_summary(username='เฟิส')
+        self.assertEqual(restored_sum['total_attempts'], 3)
+        self.assertEqual(restored_sum['mastered'], 1)
+        self.assertEqual(restored_sum['needs_review'], 1)
+
+    def test_portal_and_study_mode_knowledge_features(self):
+        import exam_config
+        import views.portal_view as portal_view
+        import views.knowledge_view as kv
+
+        # 1. Default session state starts in 'portal' mode
+        class DummyState(dict):
+            __getattr__ = dict.get
+            __setattr__ = dict.__setitem__
+
+        st_state = DummyState()
+        quiz_engine.init_session_state(st_state)
+        self.assertEqual(st_state.app_mode, 'home')
+        self.assertEqual(st_state.study_page, 'knowledge')
+        self.assertTrue(callable(portal_view.render_portal_view))
+
+        # Verify Streamlit Multi-page files exist
+        base_dir = os.path.dirname(__file__)
+        for rel_path in ('app.py', os.path.join('pages', '1_ติว.py'), os.path.join('pages', '2_สอบ.py')):
+            self.assertTrue(os.path.exists(os.path.join(base_dir, rel_path)), f"Missing multipage file: {rel_path}")
+
+        # 2. All 7 knowledge_base files exist, map to valid OAG categories, and have template + `> 💡`
+        docs = kv.load_markdown_files()
+        valid_cat_ids = {c['id'] for c in exam_config.get_oag_9_categories()}
+        self.assertEqual(len(kv.FILE_TO_OAG_CAT_ID), 7)
+        for fname, cat_id in kv.FILE_TO_OAG_CAT_ID.items():
+            self.assertIn(fname, docs, f"Missing knowledge_base file: {fname}")
+            self.assertIn(cat_id, valid_cat_ids, f"Invalid OAG category id: {cat_id}")
+            self.assertIn('[รอวางตัวบทเต็มจากกฤษฎีกา]', docs[fname])
+            bulb_blocks = kv.extract_highlight_blocks(docs[fname], include_alerts=False)
+            self.assertGreaterEqual(len(bulb_blocks), 1, f"{fname} must have at least one `> 💡` block")
+
+        # 3. Highlight extractor & keyword filter
+        sample_md = "## หัวข้อ\n\nข้อความทั่วไป\n\n> 💡 จุดจำ: แจ้งภายใน 72 ชั่วโมง\n\n> [!WARNING]\n> จุดหลอก"
+        only_bulb = kv.extract_highlight_blocks(sample_md, include_alerts=False)
+        self.assertEqual(len(only_bulb), 1)
+        self.assertIn('72 ชั่วโมง', only_bulb[0])
+        with_alerts = kv.extract_highlight_blocks(sample_md, include_alerts=True)
+        self.assertEqual(len(with_alerts), 2)
+
+        filtered, cnt = kv.filter_markdown_by_keyword(sample_md, '72 ชั่วโมง')
+        self.assertEqual(cnt, 1)
+        self.assertIn('<mark', filtered)
+
 if __name__ == '__main__':
     unittest.main()
 

@@ -1,0 +1,66 @@
+[
+  {
+    "id": "SUBJ-1.1-05",
+    "category": "1. หลักการเขียนโปรแกรม ตรรกะ และขั้นตอนวิธี (ข้อสอบ 1.1)",
+    "difficulty": "ปานกลาง ★★",
+    "question": "จงเขียน Pseudocode และโปรแกรมภาษา Python เพื่อหาค่ามากที่สุดใน list โดยห้ามใช้ฟังก์ชันสำเร็จรูป max() และต้องจัดการกรณี list ว่าง",
+    "model_answer": "Pseudocode:\nIF list is empty THEN\n    RETURN None\nENDIF\nmax_val = first element of list\nFOR each n in list (starting from second element)\n    IF n > max_val THEN\n        max_val = n\n    ENDIF\nENDFOR\nRETURN max_val\n\nPython:\ndef find_max(nums):\n    if not nums:\n        return None\n    max_val = nums[0]\n    for n in nums[1:]:\n        if n > max_val:\n            max_val = n\n    return max_val",
+    "explanation": "ตั้งค่าเริ่มต้นเป็นสมาชิกตัวแรกของ list (nums[0]) แทนการตั้งเป็น 0 เพื่อรองรับกรณีสมาชิกทุกตัวเป็นค่าติดลบ และดักกรณี list ว่าง (if not nums) เพื่อป้องกัน IndexError มี Time Complexity เป็น O(n)"
+  },
+  {
+    "id": "SUBJ-1.1-06",
+    "category": "1. หลักการเขียนโปรแกรม ตรรกะ และขั้นตอนวิธี (ข้อสอบ 1.1)",
+    "difficulty": "ปานกลาง ★★",
+    "question": "การไฟฟ้าคิดค่าไฟแบบอัตราก้าวหน้า: 150 หน่วยแรก หน่วยละ 3 บาท, หน่วยที่ 151–400 หน่วยละ 4 บาท, หน่วยที่เกิน 400 หน่วยละ 5 บาท จงเขียนฟังก์ชัน Python คำนวณค่าไฟ และหาค่าไฟของการใช้ 500 หน่วย",
+    "model_answer": "def calc_bill(units):\n    bill = 0\n    if units > 400:\n        bill += (units - 400) * 5\n        units = 400\n    if units > 150:\n        bill += (units - 150) * 4\n        units = 150\n    bill += units * 3\n    return bill\n\nprint(calc_bill(500))  # ผลลัพธ์: 1,950 บาท",
+    "explanation": "คำนวณ 500 หน่วย: (150 x 3) + (250 x 4) + (100 x 5) = 450 + 1,000 + 500 = 1,950 บาท เทคนิคคือตัดยอดจากขั้นสูงสุดลงมาเพื่อลดความซับซ้อนของเงื่อนไข"
+  },
+  {
+    "id": "SUBJ-1.3-08",
+    "category": "3. การพัฒนาโปรแกรมประยุกต์ Web และ Mobile Application (ข้อสอบ 1.3)",
+    "difficulty": "ยาก ★★★",
+    "question": "จงอธิบายรูปแบบสถาปัตยกรรม MVC พร้อมแสดงตัวอย่างการแบ่งไฟล์โค้ด Python (Flask) และระบุความแตกต่างกับรูปแบบ MVT ของ Django",
+    "model_answer": "1. องค์ประกอบ MVC:\n- Model: จัดการข้อมูลและกฎทางธุรกิจ ติดต่อฐานข้อมูลโดยตรง\n- View: ส่วนแสดงผลติดต่อผู้ใช้ (HTML Template)\n- Controller: รับ Request จากผู้ใช้ เรียกประมวลผลผ่าน Model แล้วส่งข้อมูลไปแสดงที่ View\n\n2. ตัวอย่างการแยกไฟล์:\n# model.py (Model)\ndef list_products(db):\n    return db.execute('SELECT id, name, price FROM products').fetchall()\n\n# app.py (Controller)\nfrom flask import Flask, render_template\napp = Flask(__name__)\n@app.route('/products')\ndef product_page():\n    items = list_products(db)\n    return render_template('products.html', items=items)\n\n# templates/products.html (View)\n# <ul>{% for item in items %}<li>{{ item.name }}</li>{% endfor %}</ul>\n\n3. ความต่างกับ Django (MVT): ส่วนที่เรียกว่า View ใน Django ทำหน้าที่เหมือน Controller ใน MVC ส่วน Template ของ Django ทำหน้าที่เหมือน View ใน MVC",
+    "explanation": "การแยกส่วนช่วยให้แก้ไข UI และ Business Logic ออกจากกันได้โดยไม่กระทบกัน ทำงานร่วมกันเป็นทีมได้ง่าย"
+  },
+  {
+    "id": "SUBJ-1.4-01",
+    "category": "4. การพัฒนาโปรแกรมด้วย Framework และ Library ของ Python (ข้อสอบ 1.4)",
+    "difficulty": "ง่าย ★",
+    "question": "Library กับ Framework ต่างกันอย่างไร และจงอธิบายขั้นตอนเตรียมสภาพแวดล้อม Python ด้วย venv, pip และ requirements.txt",
+    "model_answer": "1. ความแตกต่าง:\n- Library: ชุดฟังก์ชันหรือคลาสที่โค้ดของเราเป็นฝ่ายเรียกใช้งาน (เช่น requests, pandas)\n- Framework: โครงสร้างหลักของแอปพลิเคชันที่เป็นฝ่ายควบคุมการทำงานและเรียกใช้โค้ดของเรา ตามหลัก Inversion of Control (เช่น Django, Flask)\n\n2. ขั้นตอนเตรียมสภาพแวดล้อม:\n- สร้าง Virtual Environment: python -m venv .venv\n- เปิดใช้งาน: source .venv/bin/activate (Linux/Mac) หรือ .venv\\Scripts\\activate (Windows)\n- ติดตั้งแพ็กเกจ: pip install flask\n- บันทึกเวอร์ชันแพ็กเกจ: pip freeze > requirements.txt\n- ติดตั้งจากไฟล์: pip install -r requirements.txt",
+    "explanation": "Virtual Environment ป้องกันปัญหา Library ชนกันข้ามโปรเจกต์ และ requirements.txt ช่วยให้ติดตั้งสภาพแวดล้อมเดียวกันบน Server จริงได้ถูกต้อง"
+  },
+  {
+    "id": "SUBJ-1.4-02",
+    "category": "4. การพัฒนาโปรแกรมด้วย Framework และ Library ของ Python (ข้อสอบ 1.4)",
+    "difficulty": "ง่าย ★",
+    "question": "จงเปรียบเทียบความแตกต่างระหว่าง Django, Flask และ FastAPI พร้อมระบุเกณฑ์การเลือกใช้ในงานราชการ",
+    "model_answer": "- Django (Batteries-included): มี ORM, ระบบ Admin และ Security มาตรฐานครบในตัว โครงสร้าง MVT ชัดเจน เหมาะกับระบบสารสนเทศงานราชการที่มีผู้ดูแลหลายคนและต้องการความรวดเร็ว\n- Flask (Micro-framework): เบา ยืดหยุ่นสูง ไม่มี ORM/Admin ในตัว เหมาะกับเว็บขนาดเล็กหรือระบบที่ต้องการควบคุมโครงสร้างเองทั้งหมด\n- FastAPI (Modern API-first): เน้นความเร็วสูง รองรับ Async มี Pydantic ตรวจสอบ Data Type และสร้างเอกสาร Swagger UI อัตโนมัติ เหมาะกับงานสร้าง REST API / Microservices",
+    "explanation": "สำหรับหน่วยงานราชการที่ต้องการระบบจัดการฐานข้อมูล ระบบสิทธิ์ผู้ใช้ และความปลอดภัยพื้นฐานอย่างรวดเร็ว Django มักประหยัดเวลาพัฒนามากที่สุด"
+  },
+  {
+    "id": "SUBJ-3-02",
+    "category": "6. การออกแบบและบริหารจัดการฐานข้อมูล (ข้อสอบข้อ 3)",
+    "difficulty": "ง่าย ★",
+    "question": "จงอธิบายความหมายของ Primary Key, Foreign Key, Candidate Key, Composite Key, Unique Key และเลือกคีย์หลักของตาราง Student ระหว่าง เลขบัตรประชาชน, รหัสนักศึกษา และ auto-increment id พร้อมเหตุผล",
+    "model_answer": "- Candidate Key: คอลัมน์หรือชุดคอลัมน์ที่ระบุแถวได้ไม่ซ้ำและไม่มีส่วนเกิน (Minimal Superkey)\n- Primary Key (PK): Candidate Key ที่ถูกเลือกเป็นตัวระบุหลักของตาราง (ห้ามซ้ำ ห้าม NULL)\n- Composite Key: คีย์ที่ประกอบด้วยคอลัมน์มากกว่า 1 คอลัมน์รวมกันเพื่อระบุความเป็นเอกลักษณ์\n- Unique Key: คอลัมน์ที่กำหนดให้ค่าห้ามซ้ำกัน แต่ไม่ใช่ PK (อาจมีค่า NULL ได้)\n- Foreign Key (FK): คอลัมน์ที่ใช้อ้างอิงไปยัง PK ของอีกตารางหนึ่งเพื่อเชื่อมความสัมพันธ์\n\nการเลือก PK ตาราง Student: เลือกใช้ 'รหัสนักศึกษา' (หรือ auto-increment id เป็น Surrogate Key) ไม่ควรใช้เลขบัตรประชาชนเป็น PK โดยตรง เนื่องจากเป็นข้อมูลส่วนบุคคลที่มีความอ่อนไหวสูงตามกฎหมาย PDPA และกรณีนักศึกษาต่างชาติอาจไม่มีเลขบัตรประชาชนไทย",
+    "explanation": "หลีกเลี่ยงการใช้ข้อมูลส่วนบุคคลที่มีความเสี่ยงสูง (เช่น เลขบัตรประชาชน) เป็น Primary Key หรือเปิดเผยใน URL เพื่อลดความเสี่ยงด้านความปลอดภัยข้อมูล"
+  },
+  {
+    "id": "SUBJ-4-04",
+    "category": "7. การวิเคราะห์และออกแบบระบบสารสนเทศ (ข้อสอบข้อ 4)",
+    "difficulty": "ปานกลาง ★★",
+    "question": "จงวาด Use Case Diagram (แบบข้อความ) ของระบบ 'ยืมคืนหนังสือห้องสมุด' ระบุ Actor, Use Case และความสัมพันธ์ include / extend พร้อมเขียน Use Case Description ของ 'ยืมหนังสือ'",
+    "model_answer": "Actor: สมาชิก, บรรณารักษ์\nUse Case Diagram (Text):\nสมาชิก      --> (ค้นหาหนังสือ)\nสมาชิก      --> (จองหนังสือ)\nบรรณารักษ์  --> (ยืมหนังสือ)\nบรรณารักษ์  --> (คืนหนังสือ)\n(ยืมหนังสือ) ..<<include>>..> (ตรวจสอบสถานะสมาชิก)\n(คืนหนังสือ) <..<<extend>>.. (คำนวณค่าปรับ) [เงื่อนไข: คืนเกินกำหนด]\nบรรณารักษ์  --> (จัดการข้อมูลหนังสือและสมาชิก)\n\nUse Case Description (ยืมหนังสือ):\n- Actor: บรรณารักษ์\n- เงื่อนไขก่อน (Pre-condition): บรรณารักษ์เข้าสู่ระบบแล้ว สมาชิกมีสถานะปกติและหนังสือพร้อมให้ยืม\n- ลำดับปกติ (Main Flow): 1. สแกนรหัสสมาชิก 2. ตรวจสอบสิทธิ์และโควตาการยืม (<<include>>) 3. สแกนรหัสหนังสือ 4. บันทึกข้อมูลการยืม กำหนดวันคืน และอัปเดตสถานะหนังสือ\n- ลำดับทางเลือก (Alternative Flow): สมาชิกมีค่าปรับค้างชำระหรือยืมเกินโควตา ระบบแจ้งเตือนและปฏิเสธการยืม\n- เงื่อนไขหลัง (Post-condition): ข้อมูลการยืมถูกบันทึกและสถานะหนังสือเปลี่ยนเป็นถูกยืม",
+    "explanation": "หลักการจำ: include คือสิ่งที่ Use Case หลักต้องทำเสมอ ส่วน extend คือส่วนเสริมที่เกิดขึ้นเฉพาะเมื่อเข้าเงื่อนไข ห้ามนำขั้นตอนย่อยทางเทคนิค (เช่น บันทึกลงฐานข้อมูล) มาวาดเป็น Use Case แยก"
+  },
+  {
+    "id": "SUBJ-5-09",
+    "category": "8. การทดสอบ การบำรุงรักษา และความมั่นคงปลอดภัย (ข้อสอบข้อ 5)",
+    "difficulty": "ยาก ★★★",
+    "question": "ระบบเว็บแอปพลิเคชันเดิมทำงานช้าลงมากเมื่อมีผู้ใช้งานและข้อมูลเพิ่มขึ้น จงเสนอแนวทางการปรับปรุงประสิทธิภาพ (Performance Tuning) อย่างเป็นระบบ",
+    "model_answer": "1. วัดผลและหาคอขวดก่อนแก้ไข: ใช้ Profiling, Slow Query Log และ Monitoring\n2. ปรับปรุงระดับฐานข้อมูล:\n   - สร้าง Index บนคอลัมน์ที่ใช้ใน WHERE, JOIN, ORDER BY\n   - แก้ปัญหา N+1 Query (ใช้ JOIN / Eager Loading)\n   - ทำ Read Replica แยกการอ่านออกจากการเขียน และใช้ Connection Pooling\n3. ปรับปรุงระดับแอปพลิเคชัน:\n   - แบ่งหน้าแสดงผล (Pagination)\n   - ทำ Caching ด้วย Redis สำหรับข้อมูลที่อ่านบ่อยแต่เปลี่ยนไม่บ่อย\n   - ย้ายงานประมวลผลหนักไปทำเบื้องหลังแบบ Asynchronous ด้วย Queue (เช่น Celery)\n4. ปรับปรุงระดับเครือข่ายและโครงสร้างพื้นฐาน:\n   - บีบอัดไฟล์ (Gzip/Brotli) ลดขนาด JS/CSS/รูปภาพ และใช้ CDN\n   - ขยายระบบแนวนอน (Horizontal Scaling) เพิ่มจำนวน Web Server ผ่าน Load Balancer (ออกแบบแอปให้เป็น Stateless)",
+    "explanation": "การแก้ไขที่ระดับ Query และ Index ให้ความคุ้มค่าสูงสุดก่อนการเพิ่มสเปกฮาร์ดแวร์ (Vertical Scaling ทำง่ายแต่มีเพดาน ส่วน Horizontal Scaling ยืดหยุ่นกว่าแต่ต้องออกแบบแอปให้ไร้สถานะ)"
+  }
+]

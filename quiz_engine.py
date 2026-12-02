@@ -8,6 +8,8 @@ import exam_config
 def init_session_state(st_session_state):
     '''Initialize core state variables in Streamlit session_state'''
     defaults = {
+        'app_mode': 'home', # 'home', 'study', 'exam'
+        'study_page': 'knowledge', # 'knowledge', 'checklist'
         'current_page': 'exam', # 'exam', 'review', 'practice', 'stats', 'manage'
         'exam_active': False,
         'exam_submitted': False,

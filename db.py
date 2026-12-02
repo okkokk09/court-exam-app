@@ -183,6 +183,20 @@ def init_db():
     )
     ''')
 
+    # 7. Subjective practice attempts (คลังฝึกทำข้อสอบอัตนัยรายข้อ ภาค ข.)
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS subjective_attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT DEFAULT 'เฟิส',
+        question_id TEXT NOT NULL,
+        answer_text TEXT DEFAULT '',
+        time_spent_seconds INTEGER DEFAULT 0,
+        self_status TEXT CHECK (self_status IN ('mastered', 'needs_review')),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+    ''')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_subj_attempts_user_q ON subjective_attempts (username, question_id)')
+
     # Migrate legacy 'User 1' -> 'เฟิส' and 'User 2' -> 'ก้อง'
     try:
         cursor.execute("UPDATE exam_sessions SET username = 'เฟิส' WHERE username = 'User 1'")
@@ -1006,12 +1020,14 @@ def reset_all_statistics(username=None):
         cursor.execute('DELETE FROM question_stats WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
         cursor.execute('DELETE FROM user_bookmarks WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
         cursor.execute('DELETE FROM subjective_exam_sessions WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
+        cursor.execute('DELETE FROM subjective_attempts WHERE username = ? OR (username IS NULL AND ? = "เฟิส")', (username, username))
         cursor.execute('UPDATE study_checklist SET is_completed = 0, note = "", updated_at = ? WHERE username = ?', (now_iso, username))
     else:
         cursor.execute('DELETE FROM exam_sessions')
         cursor.execute('DELETE FROM question_stats')
         cursor.execute('DELETE FROM user_bookmarks')
         cursor.execute('DELETE FROM subjective_exam_sessions')
+        cursor.execute('DELETE FROM subjective_attempts')
         cursor.execute('UPDATE study_checklist SET is_completed = 0, note = "", updated_at = ?', (now_iso,))
     conn.commit()
     conn.close()
@@ -1086,6 +1102,91 @@ def get_subjective_exam_stats(username='เฟิส'):
         'recent_sessions': history[:10],
     }
 
+# ==============================================================================
+# SUBJECTIVE PRACTICE ATTEMPTS (คลังฝึกทำข้อสอบอัตนัย ภาค ข.)
+# ==============================================================================
+SUBJECTIVE_ATTEMPT_STATUSES = ('mastered', 'needs_review')
+
+def save_subjective_attempt(question_id, answer_text, time_spent_seconds, self_status, username='เฟิส'):
+    '''บันทึกการฝึกเขียนคำตอบอัตนัย 1 ครั้ง (คำตอบ, เวลาที่ใช้, สถานะประเมินตนเอง)'''
+    user = username or 'เฟิส'
+    if self_status not in SUBJECTIVE_ATTEMPT_STATUSES:
+        raise ValueError(f"self_status ต้องเป็น {SUBJECTIVE_ATTEMPT_STATUSES}")
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('''
+    INSERT INTO subjective_attempts (username, question_id, answer_text, time_spent_seconds, self_status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ''', (
+        user,
+        str(question_id),
+        answer_text or '',
+        max(0, int(time_spent_seconds or 0)),
+        self_status,
+        datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+    ))
+    attempt_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return attempt_id
+
+def get_subjective_attempt_history(question_id=None, username='เฟิส', limit=50):
+    '''ดึงประวัติการฝึกอัตนัย (ล่าสุดก่อน) ของข้อที่ระบุ หรือทุกข้อถ้าไม่ระบุ question_id'''
+    user = username or 'เฟิส'
+    conn = get_connection()
+    cursor = conn.cursor()
+    if question_id is None:
+        cursor.execute('''
+        SELECT id, question_id, answer_text, time_spent_seconds, self_status, created_at
+        FROM subjective_attempts WHERE username = ?
+        ORDER BY id DESC LIMIT ?
+        ''', (user, limit))
+    else:
+        cursor.execute('''
+        SELECT id, question_id, answer_text, time_spent_seconds, self_status, created_at
+        FROM subjective_attempts WHERE username = ? AND question_id = ?
+        ORDER BY id DESC LIMIT ?
+        ''', (user, str(question_id), limit))
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return rows
+
+def get_subjective_attempt_status_map(username='เฟิส'):
+    '''คืนค่า {question_id: {status, last_answer, last_time_seconds, last_at, attempts}} โดยใช้การฝึกครั้งล่าสุดเป็นสถานะปัจจุบัน'''
+    user = username or 'เฟิส'
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('''
+    SELECT a.question_id, a.self_status, a.answer_text, a.time_spent_seconds, a.created_at, c.cnt
+    FROM subjective_attempts a
+    JOIN (
+        SELECT question_id, MAX(id) AS max_id, COUNT(*) AS cnt
+        FROM subjective_attempts WHERE username = ?
+        GROUP BY question_id
+    ) c ON a.id = c.max_id
+    ''', (user,))
+    result = {}
+    for r in cursor.fetchall():
+        result[r['question_id']] = {
+            'status': r['self_status'],
+            'last_answer': r['answer_text'] or '',
+            'last_time_seconds': r['time_spent_seconds'] or 0,
+            'last_at': r['created_at'],
+            'attempts': r['cnt'],
+        }
+    conn.close()
+    return result
+
+def get_subjective_attempt_summary(username='เฟิส'):
+    '''สรุปจำนวนข้อที่ "เข้าใจแล้ว" / "ต้องฝึกซ้ำ" และจำนวนครั้งที่ฝึกทั้งหมด'''
+    status_map = get_subjective_attempt_status_map(username=username)
+    return {
+        'practiced_questions': len(status_map),
+        'mastered': sum(1 for v in status_map.values() if v['status'] == 'mastered'),
+        'needs_review': sum(1 for v in status_map.values() if v['status'] == 'needs_review'),
+        'total_attempts': sum(v['attempts'] for v in status_map.values()),
+    }
+
 def export_user_data(username='เฟิส'):
     '''ส่งออกประวัติการสอบ สถิติรายข้อ บุ๊กมาร์ก และประวัติสอบอัตนัยทั้งหมดของผู้ใช้เป็น Dict สำหรับบันทึกเป็น JSON'''
     user = username or 'เฟิส'
@@ -1135,11 +1236,20 @@ def export_user_data(username='เฟิส'):
     ''', (user,))
     checklist_items = [dict(r) for r in cursor.fetchall()]
     checklist_done = sum(1 for c in checklist_items if c.get('is_completed'))
+
+    # 6. Subjective practice attempts
+    cursor.execute('''
+    SELECT question_id, answer_text, time_spent_seconds, self_status, created_at
+    FROM subjective_attempts
+    WHERE username = ? OR (username IS NULL AND ? = 'เฟิส')
+    ORDER BY id ASC
+    ''', (user, user))
+    sub_attempts = [dict(r) for r in cursor.fetchall()]
     
     conn.close()
     
     return {
-        'version': '1.2',
+        'version': '1.3',
         'exported_at': datetime.now().isoformat(),
         'target_exam': 'นักวิชาการคอมพิวเตอร์ปฏิบัติการ สำนักงานอัยการสูงสุด (ภาค ข. 200 คะแนน)',
         'username': user,
@@ -1149,13 +1259,15 @@ def export_user_data(username='เฟิส'):
             'total_bookmarks': len(bookmarks),
             'total_subjective_sessions': len(sub_sessions),
             'total_checklist_items': len(checklist_items),
-            'completed_checklist_items': checklist_done
+            'completed_checklist_items': checklist_done,
+            'total_subjective_attempts': len(sub_attempts)
         },
         'exam_sessions': sessions,
         'question_stats': stats,
         'user_bookmarks': bookmarks,
         'subjective_exam_sessions': sub_sessions,
-        'study_checklist': checklist_items
+        'study_checklist': checklist_items,
+        'subjective_attempts': sub_attempts
     }
 
 def import_user_data(data: dict, username='เฟิส') -> tuple:
@@ -1169,6 +1281,7 @@ def import_user_data(data: dict, username='เฟิส') -> tuple:
     bookmarks = data.get('user_bookmarks', [])
     sub_sessions = data.get('subjective_exam_sessions', [])
     checklist_items = data.get('study_checklist', [])
+    sub_attempts = data.get('subjective_attempts', []) or []
     
     conn = get_connection()
     cursor = conn.cursor()
@@ -1255,11 +1368,30 @@ def import_user_data(data: dict, username='เฟิส') -> tuple:
                 chk.get('note', ''),
                 chk.get('updated_at', datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
             ))
+
+        # 6. Import subjective practice attempts
+        for at in sub_attempts:
+            if not at.get('question_id'):
+                continue
+            status = at.get('self_status')
+            if status not in SUBJECTIVE_ATTEMPT_STATUSES:
+                status = None
+            cursor.execute('''
+            INSERT INTO subjective_attempts (username, question_id, answer_text, time_spent_seconds, self_status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ''', (
+                user,
+                str(at.get('question_id')),
+                at.get('answer_text', ''),
+                int(at.get('time_spent_seconds', 0) or 0),
+                status,
+                at.get('created_at', datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+            ))
             
         conn.commit()
         conn.close()
         chk_done = sum(1 for c in checklist_items if c.get('is_completed'))
-        return True, f"นำเข้าข้อมูลสำเร็จเรียบร้อย! (ปรนัย: {len(sessions)} ชุด, อัตนัย: {len(sub_sessions)} ชุด, สถิติสะสม: {len(stats)} ข้อ, บุ๊กมาร์ก: {len(bookmarks)} ข้อ, เช็คลิสต์อ่านจบ: {chk_done}/{len(checklist_items)} หัวข้อ)"
+        return True, f"นำเข้าข้อมูลสำเร็จเรียบร้อย! (ปรนัย: {len(sessions)} ชุด, อัตนัย: {len(sub_sessions)} ชุด, สถิติสะสม: {len(stats)} ข้อ, บุ๊กมาร์ก: {len(bookmarks)} ข้อ, เช็คลิสต์อ่านจบ: {chk_done}/{len(checklist_items)} หัวข้อ, ฝึกอัตนัยรายข้อ: {len(sub_attempts)} ครั้ง)"
     except Exception as e:
         conn.rollback()
         conn.close()

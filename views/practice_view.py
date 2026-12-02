@@ -21,7 +21,15 @@ def render_practice_view():
     # 9 OAG Categories Filter Options
     oag_cats = exam_config.get_oag_9_categories()
     oag_options = [('all', '🌟 ทั้งหมด (ทุกหมวดวิชา)')] + [(c['id'], f"{c['icon']} {c['name']}") for c in oag_cats]
-    
+
+    # Support deep-link shortcut from Study Mode ("🎯 ไปทำข้อสอบหมวดนี้ทันที")
+    pending_cat_id = st.session_state.pop('pending_practice_cat_id', None)
+    if pending_cat_id:
+        st.session_state.practice_filter_mode_radio = 'oag_9'
+        matched = next((opt for opt in oag_options if opt[0] == pending_cat_id), None)
+        if matched:
+            st.session_state.practice_oag_cat_select = matched
+
     filter_mode = st.radio(
         "โหมดการกรองข้อสอบ:",
         options=['oag_9', 'db_sub'],
